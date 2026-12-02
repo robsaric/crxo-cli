@@ -1,0 +1,15 @@
+# CRXO Agent Context Isolation (.agentignore)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+.crxo/credentials.json
+*.sql.dump
+*.dump
+secrets/
+credentials/

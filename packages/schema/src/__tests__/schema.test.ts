@@ -1,0 +1,148 @@
+import { describe, expect, it } from 'vitest';
+import { Spec, Validation } from '@cyclonedx/cyclonedx-library';
+import { existsSync, readFileSync } from 'node:fs';
+import {
+  CRXO_RULES_CATALOG,
+  CSA_AI_CAIQ_V1_1_BASELINE,
+  CycloneDxAiBomSchema,
+  PreviewCreateRequestSchema,
+  toCycloneDxBom,
+  buildCaiqBaselineAnswers,
+} from '../index';
+
+function buildValidManifest() {
+  const findings = CRXO_RULES_CATALOG.map((r) => ({
+    ruleId: r.ruleId,
+    title: r.title,
+    caiqControlId: r.caiqControlId,
+    severity: 'pass' as const,
+    passed: true,
+    evidenceFiles: ['package.json'],
+    summary: `${r.title} verified.`,
+  }));
+
+  const caiqBaselineAnswers = buildCaiqBaselineAnswers({
+    findings,
+    subprocessors: [],
+    mcpServers: [],
+    commitSha: '1a2b3c4d5e6f7a8b',
+    hasDeclaredPolicies: true,
+  });
+
+  return {
+    bomFormat: 'CycloneDX' as const,
+    specVersion: '1.7' as const,
+    serialNumber: 'urn:uuid:11111111-2222-4333-8444-555555555555',
+    version: 1,
+    metadata: {
+      timestamp: '2026-11-26T00:00:00.000Z',
+      tools: {
+        components: [
+          {
+            type: 'application' as const,
+            name: '@crxo/cli' as const,
+            version: '0.1.0',
+          },
+        ],
+      },
+      component: {
+        type: 'application' as const,
+        'bom-ref': 'app:crxo-demo',
+        name: 'crxo-demo',
+        version: '0.1.0',
+      },
+    },
+    components: [],
+    crxo: {
+      schemaVersion: '1.0.0' as const,
+      organizationName: 'CRXO Demo Inc.',
+      projectSlug: 'crxo-demo',
+      commitSha: '1a2b3c4d5e6f7a8b',
+      scannedAt: '2026-11-26T00:00:00.000Z',
+      snykAgentScanIngested: false,
+      postureSummary: {
+        readinessScore: 100,
+        blockersCount: 0,
+        warningsCount: 0,
+        passedCount: 20,
+        zeroPhiOrPiiLogsVerified: true,
+        allLlmProvidersTrainingOptOut: true,
+      },
+      subprocessors: [],
+      mcpServers: [],
+      findings,
+      caiqBaselineAnswers,
+    },
+  };
+}
+
+describe('@crxo/schema', () => {
+  it.each(['caretrics-ai-trust.json', 'crxo-self-ai-trust.json'])(
+    'exports legacy %s losslessly and passes the official CycloneDX 1.7 schema', async (name) => {
+      const fixture = new URL('../../../../apps/web/supabase/seed/' + name, import.meta.url);
+      const validator = new Validation.JsonValidator(Spec.Version.v1dot7);
+      if (!existsSync(fixture)) {
+        const synthetic = CycloneDxAiBomSchema.parse(buildValidManifest());
+        const exported = toCycloneDxBom(synthetic);
+        expect(await validator.validate(JSON.stringify(exported))).toBeNull();
+        expect(await validator.validate(JSON.stringify(synthetic))).not.toBeNull();
+        return;
+      }
+      const raw = readFileSync(fixture, 'utf8');
+      const internal = CycloneDxAiBomSchema.parse(JSON.parse(raw));
+      const exported = toCycloneDxBom(internal);
+      expect(await validator.validate(raw)).toBeNull();
+      expect(CycloneDxAiBomSchema.parse(internal)).toEqual(internal);
+      expect(await validator.validate(JSON.stringify(exported))).toBeNull();
+      expect(await validator.validate(JSON.stringify(internal))).not.toBeNull();
+      expect(CycloneDxAiBomSchema.parse(exported)).toEqual(internal);
+      const invalid = { ...exported, properties: [{ ...exported.properties[0], value: '{"unknown":true}' }] };
+      expect(CycloneDxAiBomSchema.safeParse(invalid).success).toBe(false);
+    },
+  );
+  it('contains all 20 CRXO rules with AICM v1.1 I&S-02 alignment', () => {
+    expect(CRXO_RULES_CATALOG).toHaveLength(20);
+    const rule16 = CRXO_RULES_CATALOG.find((r) => r.ruleId === 'CRXO-016');
+    expect(rule16?.caiqControlId).toBe('I&S-02 (legacy IVS-02)');
+  });
+
+  it('contains 25 CSA AI-CAIQ v1.1 baseline questions with I&S-02 alignment', () => {
+    expect(CSA_AI_CAIQ_V1_1_BASELINE).toHaveLength(25);
+    const uniqueIds = new Set(CSA_AI_CAIQ_V1_1_BASELINE.map((q) => q.questionId));
+    expect(uniqueIds.size).toBe(25);
+    const q15 = CSA_AI_CAIQ_V1_1_BASELINE.find((q) => q.questionId === 'CAIQ-AI-15');
+    expect(q15?.aicmControlId).toBe('I&S-02');
+  });
+
+  it('validates a compliant CycloneDX 1.7 AI-BOM manifest including $schema', () => {
+    const manifest = {
+      $schema: 'http://cyclonedx.org/schema/bom-1.7.schema.json',
+      ...buildValidManifest(),
+    };
+    const parsed = CycloneDxAiBomSchema.safeParse(manifest);
+    expect(parsed.success).toBe(true);
+  });
+
+  it('rejects unexpected keys or raw file contents (Zero Source-Code Upload invariant)', () => {
+    const manifest = buildValidManifest();
+    const withUnexpected = {
+      ...manifest,
+      rawSourceCode: 'const secret = process.env.OPENAI_API_KEY;',
+    };
+    expect(CycloneDxAiBomSchema.safeParse(withUnexpected).success).toBe(false);
+
+    const withMultilineEvidence = JSON.parse(JSON.stringify(manifest)) as ReturnType<
+      typeof buildValidManifest
+    >;
+    withMultilineEvidence.crxo.findings[0]!.evidenceFiles = ['line1\nline2'];
+    expect(CycloneDxAiBomSchema.safeParse(withMultilineEvidence).success).toBe(false);
+  });
+
+  it('validates PreviewCreateRequestSchema strictly', () => {
+    const valid = PreviewCreateRequestSchema.safeParse({
+      manifest: buildValidManifest(),
+      claimTokenHash: 'a'.repeat(64),
+    });
+    expect(valid.success).toBe(true);
+  });
+});

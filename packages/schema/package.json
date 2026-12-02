@@ -1,0 +1,61 @@
+{
+  "name": "@crxo/schema",
+  "version": "0.1.0",
+  "license": "MIT",
+  "description": "OWASP CycloneDX 1.7 AI-BOM + CRXO procurement schema and top 25 CSA AI-CAIQ v1.1 baseline questions.",
+  "homepage": "https://crxo.com",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/crxo-dev/crxo.git",
+    "directory": "packages/schema"
+  },
+  "keywords": [
+    "cyclonedx",
+    "ai-bom",
+    "caiq",
+    "aicm",
+    "zod",
+    "ai-security"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    },
+    "./caiq-baseline": {
+      "types": "./dist/caiq-baseline.d.ts",
+      "import": "./dist/caiq-baseline.js",
+      "require": "./dist/caiq-baseline.cjs"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@cyclonedx/cyclonedx-library": "10.5.1",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "ajv-formats-draft2019": "^1.6.1",
+    "tsup": "^8.5.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  }
+}

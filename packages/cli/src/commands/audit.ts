@@ -1,0 +1,216 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { commitEvidenceLabel, toCycloneDxBom, type AiTrustManifest } from '@crxo/schema';
+import { renderAiTrustMarkdown, runDeterministicAudit, toSarifLog } from '../scanner';
+import { CLI_VERSION } from '../scanner/bom';
+
+export interface AuditCommandOptions {
+  cwd: string;
+  commit?: string;
+  json: boolean;
+  sarif?: boolean;
+  sarifOutPath?: string;
+  withSnykPath?: string;
+  withPromptfooPath?: string;
+  withSarifPath?: string;
+  writeOutputs: boolean;
+  onManifest?: (manifest: AiTrustManifest) => void;
+}
+
+function padRight(value: string, width: number): string {
+  if (value.length >= width) return value.slice(0, width);
+  return value + ' '.repeat(width - value.length);
+}
+
+export function executeAuditCommand(options: AuditCommandOptions): number {
+  const result = runDeterministicAudit({
+    cwd: options.cwd,
+    commit: options.commit,
+    withSnykPath: options.withSnykPath,
+    withPromptfooPath: options.withPromptfooPath,
+    withSarifPath: options.withSarifPath,
+  });
+  options.onManifest?.(result.manifest);
+
+  const crxoDir = path.join(options.cwd, '.crxo');
+  const manifestPath = path.join(crxoDir, 'ai-trust.json');
+  const markdownPath = path.join(options.cwd, 'AI-TRUST.md');
+  const json = JSON.stringify(toCycloneDxBom(result.manifest), null, 2) + '\n';
+  const sarifJson =
+    options.sarif || options.sarifOutPath
+      ? JSON.stringify(toSarifLog(result.manifest, CLI_VERSION), null, 2) + '\n'
+      : undefined;
+
+  let writtenSarifRel: string | undefined;
+  if (options.writeOutputs) {
+    fs.mkdirSync(crxoDir, { recursive: true });
+    fs.writeFileSync(manifestPath, json, 'utf8');
+    fs.writeFileSync(
+      markdownPath,
+      renderAiTrustMarkdown(
+        result.manifest,
+        result.snykSummary,
+        result.promptfooSummary,
+        result.sarifSummary,
+      ),
+      'utf8',
+    );
+  }
+
+  if (sarifJson && (options.sarifOutPath || (options.sarif && options.writeOutputs))) {
+    const targetSarifPath = options.sarifOutPath
+      ? path.resolve(options.cwd, options.sarifOutPath)
+      : path.join(crxoDir, 'crxo.sarif');
+    fs.mkdirSync(path.dirname(targetSarifPath), { recursive: true });
+    fs.writeFileSync(targetSarifPath, sarifJson, 'utf8');
+    writtenSarifRel = path.relative(options.cwd, targetSarifPath).replace(/\\/g, '/');
+  }
+
+  if (options.sarif && sarifJson) {
+    process.stdout.write(sarifJson);
+    return result.manifest.crxo.postureSummary.blockersCount > 0 ? 1 : 0;
+  }
+
+  if (options.json) {
+    process.stdout.write(json);
+    return result.manifest.crxo.postureSummary.blockersCount > 0 ? 1 : 0;
+  }
+
+  const { crxo } = result.manifest;
+
+  const lines: string[] = [
+    '',
+    `CRXO v${CLI_VERSION} - Deterministic AI Procurement & CycloneDX 1.7 AI-BOM Audit`,
+    `${commitEvidenceLabel(result.manifest)} (${result.durationMs}ms, zero source code uploaded)`,
+    '----------------------------------------------------------------------------------------------------',
+    `${padRight('RULE', 10)} ${padRight('CONTROL', 24)} ${padRight('STATUS', 10)} SUMMARY`,
+    '----------------------------------------------------------------------------------------------------',
+  ];
+
+  for (const f of crxo.findings) {
+    const status = f.passed ? 'PASS' : f.severity.toUpperCase();
+    lines.push(
+      `${padRight(f.ruleId, 10)} ${padRight(f.caiqControlId, 24)} ${padRight(status, 10)} ${f.summary}`,
+    );
+  }
+
+  lines.push(
+    '----------------------------------------------------------------------------------------------------',
+    `Score: ${crxo.postureSummary.readinessScore}/100 | Passed: ${crxo.postureSummary.passedCount}/20 | Warnings: ${crxo.postureSummary.warningsCount} | Blockers: ${crxo.postureSummary.blockersCount}`,
+    `Subprocessors: ${crxo.subprocessors.length} | MCP Servers: ${crxo.mcpServers.length} | CSA AI-CAIQ v1.1 Answers: ${crxo.caiqBaselineAnswers.length}`,
+  );
+
+  if (result.snykSummary?.ingested) {
+    lines.push(
+      `Snyk Agent Scan: Ingested ${result.snykSummary.sourceFile} (${result.snykSummary.issueCount} issues, ${result.snykSummary.criticalOrHighCount} high/critical)`,
+    );
+  }
+
+  if (result.promptfooSummary?.ingested) {
+    lines.push(
+      `Promptfoo Eval:  Ingested ${result.promptfooSummary.sourceFile} (${result.promptfooSummary.passedCount}/${result.promptfooSummary.totalTests} passed, ${result.promptfooSummary.failedCount} failed)`,
+    );
+  }
+
+  if (result.sarifSummary?.ingested) {
+    lines.push(
+      `SARIF Triage:    Ingested ${result.sarifSummary.sourceFile} (${result.sarifSummary.toolNames.join(', ') || 'SARIF'}: ${result.sarifSummary.errorCount} errors, ${result.sarifSummary.warningCount} warnings)`,
+    );
+  }
+
+  const writtenArtifacts: string[] = [];
+  if (options.writeOutputs) {
+    writtenArtifacts.push('AI-TRUST.md', '.crxo/ai-trust.json');
+  }
+  if (writtenSarifRel) {
+    writtenArtifacts.push(writtenSarifRel);
+  }
+  if (writtenArtifacts.length > 0) {
+    lines.push(`Artifacts written: ${writtenArtifacts.join(', ')}`);
+  }
+
+  const nonPassing = [...crxo.findings]
+    .filter((f) => !f.passed)
+    .sort((a, b) => (a.severity === 'blocker' ? -1 : 1) - (b.severity === 'blocker' ? -1 : 1));
+
+  if (crxo.postureSummary.blockersCount > 0) {
+    lines.push(
+      '',
+      `Verdict: ACTION NEEDED (${crxo.postureSummary.blockersCount} blocker(s), ${crxo.postureSummary.warningsCount} warning(s))`,
+    );
+  } else if (crxo.postureSummary.warningsCount > 0) {
+    lines.push(
+      '',
+      `Verdict: SOLID BASELINE - ${crxo.postureSummary.warningsCount} warning(s) to tighten (0 blockers)`,
+    );
+  } else {
+    lines.push('', 'Verdict: ENTERPRISE-READY BASELINE (20/20 checks passed, 0 blockers)');
+  }
+
+  if (nonPassing.length > 0) {
+    lines.push('Priority fixes:');
+    for (const item of nonPassing.slice(0, 4)) {
+      const tag = item.severity === 'blocker' ? '[BLOCKER]' : '[WARN]   ';
+      lines.push(`  ${tag} ${item.ruleId}: ${item.remediation || item.summary}`);
+    }
+    if (nonPassing.length > 4) {
+      lines.push(`  ...and ${nonPassing.length - 4} more in AI-TRUST.md`);
+    }
+  }
+
+  lines.push(
+    '',
+    'Share this 0-100 score & fix list with your founder or team (sanitized manifest only, zero source code uploaded):',
+    '  npx @crxo/cli preview',
+  );
+
+  lines.push('');
+  process.stdout.write(lines.join('\n'));
+
+  return crxo.postureSummary.blockersCount > 0 ? 1 : 0;
+}
+
+export async function sendOptInAnonymousRuleTelemetry(params: {
+  cwd: string;
+  manifest: AiTrustManifest;
+  apiBaseUrl: string;
+  cliVersion: string;
+}): Promise<void> {
+  if (process.env.DO_NOT_TRACK === '1' || process.env.CRXO_TELEMETRY === '0') {
+    return;
+  }
+
+  const hasNode = fs.existsSync(path.join(params.cwd, 'package.json'));
+  const hasPy =
+    fs.existsSync(path.join(params.cwd, 'pyproject.toml')) ||
+    fs.existsSync(path.join(params.cwd, 'requirements.txt'));
+  const hasRust = fs.existsSync(path.join(params.cwd, 'Cargo.toml'));
+  const count = Number(hasNode) + Number(hasPy) + Number(hasRust);
+  const ecosystem: 'node' | 'python' | 'rust' | 'polyglot' =
+    count > 1 ? 'polyglot' : hasRust ? 'rust' : hasPy ? 'python' : 'node';
+
+  const { postureSummary, findings } = params.manifest.crxo;
+  const endpoint = `${params.apiBaseUrl.replace(/\/+$/, '')}/api/v1/telemetry/anonymous`;
+
+  try {
+    await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'User-Agent': `crxo-cli/${params.cliVersion}`,
+      },
+      body: JSON.stringify({
+        cliVersion: params.cliVersion,
+        ecosystem,
+        readinessScore: postureSummary.readinessScore,
+        passedCount: postureSummary.passedCount,
+        failedRules: findings
+          .filter((f) => !f.passed)
+          .map((f) => ({ ruleId: f.ruleId, severity: f.severity })),
+      }),
+      signal: AbortSignal.timeout(1500),
+    });
+  } catch {
+    // Best-effort opt-in telemetry never interrupts local CLI exit status
+  }
+}

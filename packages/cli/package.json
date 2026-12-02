@@ -1,0 +1,60 @@
+{
+  "name": "@crxo/cli",
+  "version": "0.2.1",
+  "license": "MIT",
+  "description": "Local deterministic AI procurement readiness scanner, MCP guardrail verifier, SARIF 2.1.0 exporter, and OWASP CycloneDX 1.7 AI-BOM generator.",
+  "homepage": "https://crxo.com/cli",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/robsaric/crxo-cli.git",
+    "directory": "packages/cli"
+  },
+  "bugs": {
+    "url": "https://github.com/robsaric/crxo-cli/issues"
+  },
+  "keywords": [
+    "ai-security",
+    "cyclonedx",
+    "ai-bom",
+    "sarif",
+    "claude-code",
+    "github-actions",
+    "mcp",
+    "procurement",
+    "ciso",
+    "zdr",
+    "caiq"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "bin": {
+    "crxo": "dist/index.js"
+  },
+  "main": "./dist/index.js",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@crxo/schema": "workspace:*",
+    "@crxo/skill": "workspace:*",
+    "@types/node": "^22.15.0",
+    "tsup": "^8.5.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  }
+}

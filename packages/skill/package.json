@@ -1,0 +1,53 @@
+{
+  "name": "@crxo/skill",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "description": "CRXO multi-agent procurement and AI-BOM verification skill for Google Antigravity, Claude Code, Cursor, and OpenAI Codex CLI.",
+  "homepage": "https://crxo.com",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/crxo-dev/crxo.git",
+    "directory": "packages/skill"
+  },
+  "keywords": [
+    "claude-code",
+    "cursor",
+    "antigravity",
+    "codex",
+    "agent-skills",
+    "mcp-security",
+    "ai-bom"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "SKILL.md",
+    "templates"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "tsup": "^8.5.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  }
+}

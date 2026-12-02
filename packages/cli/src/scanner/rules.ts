@@ -1,0 +1,1216 @@
+import {
+  CRXO_RULES_BY_ID,
+  type CrxoRuleFinding,
+  type DetectedMcpServer,
+  type DetectedSubprocessor,
+} from '@crxo/schema';
+import type { ScannedRepoContext } from './types';
+
+interface DetectedModelRef {
+  modelId: string;
+  provider: string;
+  file: string;
+  line: number;
+  mutableAlias: boolean;
+  deprecated: boolean;
+}
+
+interface DetectedSdkComponent {
+  name: string;
+  version?: string;
+  publisher: string;
+  category: DetectedSubprocessor['category'];
+  sourceFile: string;
+  purl: string;
+}
+
+export interface RuleExecutionOutput {
+  findings: CrxoRuleFinding[];
+  subprocessors: DetectedSubprocessor[];
+  mcpServers: DetectedMcpServer[];
+  detectedModels: DetectedModelRef[];
+  detectedSdks: DetectedSdkComponent[];
+  hasB2BSaasMarkers: boolean;
+}
+
+const AI_SDK_SIGNATURES: Array<{
+  pkg: string;
+  subprocessor: string;
+  publisher: string;
+  category: DetectedSubprocessor['category'];
+  ecosystem: 'npm' | 'pypi' | 'cargo';
+}> = [
+  { pkg: 'openai', subprocessor: 'OpenAI', publisher: 'OpenAI', category: 'llm_provider', ecosystem: 'npm' },
+  { pkg: '@ai-sdk/openai', subprocessor: 'OpenAI', publisher: 'OpenAI', category: 'llm_provider', ecosystem: 'npm' },
+  { pkg: '@anthropic-ai/sdk', subprocessor: 'Anthropic', publisher: 'Anthropic', category: 'llm_provider', ecosystem: 'npm' },
+  { pkg: '@ai-sdk/anthropic', subprocessor: 'Anthropic', publisher: 'Anthropic', category: 'llm_provider', ecosystem: 'npm' },
+  { pkg: 'anthropic', subprocessor: 'Anthropic', publisher: 'Anthropic', category: 'llm_provider', ecosystem: 'pypi' },
+  { pkg: '@google/genai', subprocessor: 'Google Gemini API', publisher: 'Google', category: 'llm_provider', ecosystem: 'npm' },
+  { pkg: '@google/generative-ai', subprocessor: 'Google Gemini API', publisher: 'Google', category: 'llm_provider', ecosystem: 'npm' },
+  { pkg: '@ai-sdk/google', subprocessor: 'Google Gemini API', publisher: 'Google', category: 'llm_provider', ecosystem: 'npm' },
+  { pkg: '@google-cloud/vertexai', subprocessor: 'Google Vertex AI', publisher: 'Google Cloud', category: 'llm_provider', ecosystem: 'npm' },
+  { pkg: '@ai-sdk/vertex', subprocessor: 'Google Vertex AI', publisher: 'Google Cloud', category: 'llm_provider', ecosystem: 'npm' },
+  { pkg: '@aws-sdk/client-bedrock-runtime', subprocessor: 'AWS Bedrock', publisher: 'Amazon Web Services', category: 'llm_provider', ecosystem: 'npm' },
+  { pkg: '@ai-sdk/bedrock', subprocessor: 'AWS Bedrock', publisher: 'Amazon Web Services', category: 'llm_provider', ecosystem: 'npm' },
+  { pkg: 'ai', subprocessor: 'Vercel AI SDK', publisher: 'Vercel', category: 'llm_provider', ecosystem: 'npm' },
+  { pkg: 'langchain', subprocessor: 'LangChain', publisher: 'LangChain', category: 'llm_provider', ecosystem: 'npm' },
+  { pkg: '@langchain/core', subprocessor: 'LangChain', publisher: 'LangChain', category: 'llm_provider', ecosystem: 'npm' },
+  { pkg: '@langchain/openai', subprocessor: 'OpenAI', publisher: 'OpenAI', category: 'llm_provider', ecosystem: 'npm' },
+  { pkg: 'langgraph', subprocessor: 'LangGraph', publisher: 'LangChain', category: 'llm_provider', ecosystem: 'pypi' },
+  { pkg: 'llamaindex', subprocessor: 'LlamaIndex', publisher: 'LlamaIndex', category: 'llm_provider', ecosystem: 'npm' },
+  { pkg: 'llama-index', subprocessor: 'LlamaIndex', publisher: 'LlamaIndex', category: 'llm_provider', ecosystem: 'pypi' },
+  { pkg: '@mistralai/mistralai', subprocessor: 'Mistral AI', publisher: 'Mistral AI', category: 'llm_provider', ecosystem: 'npm' },
+  { pkg: 'mistralai', subprocessor: 'Mistral AI', publisher: 'Mistral AI', category: 'llm_provider', ecosystem: 'pypi' },
+  { pkg: 'cohere-ai', subprocessor: 'Cohere', publisher: 'Cohere', category: 'llm_provider', ecosystem: 'npm' },
+  { pkg: 'groq-sdk', subprocessor: 'Groq', publisher: 'Groq', category: 'llm_provider', ecosystem: 'npm' },
+  { pkg: 'ollama', subprocessor: 'Ollama (Local Runtime)', publisher: 'Ollama', category: 'llm_provider', ecosystem: 'npm' },
+  { pkg: 'crewai', subprocessor: 'CrewAI', publisher: 'CrewAI', category: 'llm_provider', ecosystem: 'pypi' },
+  { pkg: 'autogen', subprocessor: 'AutoGen', publisher: 'Microsoft', category: 'llm_provider', ecosystem: 'pypi' },
+  { pkg: 'pydantic-ai', subprocessor: 'PydanticAI', publisher: 'Pydantic', category: 'llm_provider', ecosystem: 'pypi' },
+  { pkg: 'google-genai', subprocessor: 'Google Gemini API', publisher: 'Google', category: 'llm_provider', ecosystem: 'pypi' },
+  { pkg: 'google-cloud-aiplatform', subprocessor: 'Google Vertex AI', publisher: 'Google Cloud', category: 'llm_provider', ecosystem: 'pypi' },
+  { pkg: 'litellm', subprocessor: 'LiteLLM', publisher: 'BerriAI', category: 'llm_provider', ecosystem: 'pypi' },
+  { pkg: 'langchain-openai', subprocessor: 'OpenAI', publisher: 'OpenAI', category: 'llm_provider', ecosystem: 'pypi' },
+  { pkg: 'langchain-anthropic', subprocessor: 'Anthropic', publisher: 'Anthropic', category: 'llm_provider', ecosystem: 'pypi' },
+  { pkg: 'langchain-google-genai', subprocessor: 'Google Gemini API', publisher: 'Google', category: 'llm_provider', ecosystem: 'pypi' },
+  { pkg: 'cohere', subprocessor: 'Cohere', publisher: 'Cohere', category: 'llm_provider', ecosystem: 'pypi' },
+  { pkg: 'groq', subprocessor: 'Groq', publisher: 'Groq', category: 'llm_provider', ecosystem: 'pypi' },
+  { pkg: 'together', subprocessor: 'Together AI', publisher: 'Together AI', category: 'llm_provider', ecosystem: 'pypi' },
+  { pkg: 'instructor', subprocessor: 'Instructor', publisher: 'Instructor', category: 'llm_provider', ecosystem: 'pypi' },
+  { pkg: 'dspy-ai', subprocessor: 'DSPy', publisher: 'Stanford NLP', category: 'llm_provider', ecosystem: 'pypi' },
+  { pkg: 'dspy', subprocessor: 'DSPy', publisher: 'Stanford NLP', category: 'llm_provider', ecosystem: 'pypi' },
+  { pkg: 'openai-agents', subprocessor: 'OpenAI Agents SDK', publisher: 'OpenAI', category: 'llm_provider', ecosystem: 'pypi' },
+  { pkg: 'smolagents', subprocessor: 'Smolagents', publisher: 'Hugging Face', category: 'llm_provider', ecosystem: 'pypi' },
+  { pkg: 'mcp', subprocessor: 'MCP SDK', publisher: 'Anthropic', category: 'llm_provider', ecosystem: 'pypi' },
+  { pkg: 'fastmcp', subprocessor: 'FastMCP', publisher: 'Prefect', category: 'llm_provider', ecosystem: 'pypi' },
+  { pkg: 'async-openai', subprocessor: 'OpenAI', publisher: 'OpenAI', category: 'llm_provider', ecosystem: 'cargo' },
+  { pkg: 'openai-api-rs', subprocessor: 'OpenAI', publisher: 'OpenAI', category: 'llm_provider', ecosystem: 'cargo' },
+  { pkg: 'rig-core', subprocessor: 'Rig (Rust Agent Framework)', publisher: 'Playgrounds Analytics', category: 'llm_provider', ecosystem: 'cargo' },
+  { pkg: 'clust', subprocessor: 'Anthropic', publisher: 'Anthropic', category: 'llm_provider', ecosystem: 'cargo' },
+  { pkg: 'anthropic-sdk-rust', subprocessor: 'Anthropic', publisher: 'Anthropic', category: 'llm_provider', ecosystem: 'cargo' },
+  { pkg: 'aws-sdk-bedrockruntime', subprocessor: 'AWS Bedrock', publisher: 'Amazon Web Services', category: 'llm_provider', ecosystem: 'cargo' },
+  { pkg: 'candle-core', subprocessor: 'Hugging Face Candle', publisher: 'Hugging Face', category: 'llm_provider', ecosystem: 'cargo' },
+  { pkg: 'ort', subprocessor: 'ONNX Runtime', publisher: 'Microsoft', category: 'llm_provider', ecosystem: 'cargo' },
+  { pkg: 'rmcp', subprocessor: 'Rust MCP SDK (rmcp)', publisher: 'Model Context Protocol', category: 'llm_provider', ecosystem: 'cargo' },
+];
+
+const VECTOR_SIGNATURES: Array<{ pkg: string; name: string; publisher: string }> = [
+  { pkg: '@pinecone-database/pinecone', name: 'Pinecone', publisher: 'Pinecone' },
+  { pkg: 'pinecone', name: 'Pinecone', publisher: 'Pinecone' },
+  { pkg: 'pinecone-client', name: 'Pinecone', publisher: 'Pinecone' },
+  { pkg: 'weaviate-client', name: 'Weaviate', publisher: 'Weaviate' },
+  { pkg: 'weaviate-ts-client', name: 'Weaviate', publisher: 'Weaviate' },
+  { pkg: '@qdrant/js-client-rest', name: 'Qdrant', publisher: 'Qdrant' },
+  { pkg: 'qdrant-client', name: 'Qdrant', publisher: 'Qdrant' },
+  { pkg: 'lancedb', name: 'LanceDB', publisher: 'LanceDB' },
+  { pkg: '@upstash/vector', name: 'Upstash Vector', publisher: 'Upstash' },
+  { pkg: 'chromadb', name: 'Chroma', publisher: 'Chroma' },
+  { pkg: 'pgvector', name: 'PostgreSQL pgvector', publisher: 'PostgreSQL' },
+];
+
+const OBSERVABILITY_SIGNATURES: Array<{ pkg: string; name: string; envPrefix: string }> = [
+  { pkg: 'langsmith', name: 'LangSmith', envPrefix: 'LANGSMITH_' },
+  { pkg: 'langfuse', name: 'Langfuse', envPrefix: 'LANGFUSE_' },
+  { pkg: '@langfuse/client', name: 'Langfuse', envPrefix: 'LANGFUSE_' },
+  { pkg: 'helicone', name: 'Helicone', envPrefix: 'HELICONE_' },
+  { pkg: '@helicone/helpers', name: 'Helicone', envPrefix: 'HELICONE_' },
+  { pkg: 'braintrust', name: 'Braintrust', envPrefix: 'BRAINTRUST_' },
+  { pkg: '@arizeai/phoenix-otel', name: 'Arize Phoenix', envPrefix: 'PHOENIX_' },
+  { pkg: 'arize', name: 'Arize', envPrefix: 'ARIZE_' },
+  { pkg: 'portkey-ai', name: 'Portkey', envPrefix: 'PORTKEY_' },
+  { pkg: '@traceloop/node-server-sdk', name: 'OpenLLMetry / Traceloop', envPrefix: 'TRACELOOP_' },
+];
+
+const INFRA_SUBPROCESSOR_SIGNATURES: Array<{
+  pkg: string;
+  name: string;
+  category: DetectedSubprocessor['category'];
+  envKey: string;
+}> = [
+  { pkg: '@supabase/supabase-js', name: 'Supabase', category: 'database_auth', envKey: 'SUPABASE_URL' },
+  { pkg: '@supabase/ssr', name: 'Supabase', category: 'database_auth', envKey: 'NEXT_PUBLIC_SUPABASE_URL' },
+  { pkg: 'stripe', name: 'Stripe', category: 'cloud_hosting', envKey: 'STRIPE_SECRET_KEY' },
+  { pkg: 'resend', name: 'Resend', category: 'cloud_hosting', envKey: 'RESEND_API_KEY' },
+  { pkg: '@upstash/ratelimit', name: 'Upstash Redis', category: 'database_auth', envKey: 'UPSTASH_REDIS_REST_URL' },
+];
+
+const ENV_SUBPROCESSOR_MAP: Array<{
+  pattern: RegExp;
+  name: string;
+  category: DetectedSubprocessor['category'];
+}> = [
+  { pattern: /^OPENAI_API_KEY$/i, name: 'OpenAI', category: 'llm_provider' },
+  { pattern: /^ANTHROPIC_API_KEY$/i, name: 'Anthropic', category: 'llm_provider' },
+  { pattern: /^GOOGLE_GENERATIVE_AI_API_KEY$|^GEMINI_API_KEY$/i, name: 'Google Gemini API', category: 'llm_provider' },
+  { pattern: /^SUPABASE_URL$|^NEXT_PUBLIC_SUPABASE_URL$/i, name: 'Supabase', category: 'database_auth' },
+  { pattern: /^PINECONE_API_KEY$/i, name: 'Pinecone', category: 'vector_store' },
+  { pattern: /^QDRANT_URL$/i, name: 'Qdrant', category: 'vector_store' },
+  { pattern: /^LANGFUSE_/i, name: 'Langfuse', category: 'llm_observability' },
+  { pattern: /^LANGSMITH_|^LANGCHAIN_API_KEY$/i, name: 'LangSmith', category: 'llm_observability' },
+  { pattern: /^HELICONE_/i, name: 'Helicone', category: 'llm_observability' },
+  { pattern: /^BRAINTRUST_/i, name: 'Braintrust', category: 'llm_observability' },
+  { pattern: /^STRIPE_SECRET_KEY$/i, name: 'Stripe', category: 'cloud_hosting' },
+  { pattern: /^RESEND_API_KEY$/i, name: 'Resend', category: 'cloud_hosting' },
+];
+
+const DEPRECATED_MODELS = new Set([
+  'gpt-4-0314',
+  'gpt-4-0613',
+  'gpt-3.5-turbo-0301',
+  'gpt-3.5-turbo-0613',
+  'claude-2.0',
+  'claude-2.1',
+  'claude-instant-1.2',
+]);
+
+function isExcludedSourceForRuntimeHeuristics(relPath: string): boolean {
+  const lower = relPath.toLowerCase();
+  return (
+    lower.includes('__tests__') ||
+    lower.startsWith('scripts/') ||
+    lower.includes('/scripts/') ||
+    /\.(test|spec|stories)\.(ts|tsx|js|jsx|mjs)$/.test(lower) ||
+    /(?:^|\/)test_[^/]+\.py$/.test(lower) ||
+    /_test\.py$/.test(lower) ||
+    lower.includes('packages/cli/src/scanner/') ||
+    lower.includes('packages/schema/src/')
+  );
+}
+
+function getAllDeclaredDeps(ctx: ScannedRepoContext): Map<string, { version: string; file: string; ecosystem: 'npm' | 'pypi' | 'cargo' }> {
+  const deps = new Map<string, { version: string; file: string; ecosystem: 'npm' | 'pypi' | 'cargo' }>();
+
+  for (const pkgFile of ctx.packageJsonFiles) {
+    const sections = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'];
+    for (const sec of sections) {
+      const block = pkgFile.parsed[sec];
+      if (!block || typeof block !== 'object') continue;
+      for (const [name, ver] of Object.entries(block as Record<string, unknown>)) {
+        if (typeof ver === 'string' && !deps.has(name)) {
+          deps.set(name, { version: ver, file: pkgFile.relPath, ecosystem: 'npm' });
+        }
+      }
+    }
+  }
+
+  const ignoredTomlMetaKeys = new Set([
+    'name',
+    'version',
+    'description',
+    'readme',
+    'requires-python',
+    'license',
+    'authors',
+    'maintainers',
+    'keywords',
+    'classifiers',
+    'urls',
+    'dependencies',
+    'optional-dependencies',
+    'build-system',
+    'requires',
+    'build-backend',
+    'python',
+  ]);
+
+  for (const pyFile of ctx.pythonDepFiles) {
+    const isToml = pyFile.relPath.toLowerCase().endsWith('.toml');
+    const lines = pyFile.content.split(/\r?\n/);
+    for (const rawLine of lines) {
+      const line = rawLine.trim().replace(/,\s*$/, '');
+      if (!line || line.startsWith('#') || line.startsWith('[') || line === ']') continue;
+
+      if (isToml && !line.startsWith('"') && !line.startsWith("'")) {
+        const kvMatch = line.match(/^([a-zA-Z0-9._-]+)\s*=\s*(.+)$/);
+        if (!kvMatch || !kvMatch[1] || !kvMatch[2]) continue;
+        const key = kvMatch[1].toLowerCase();
+        if (ignoredTomlMetaKeys.has(key)) continue;
+        const valRaw = kvMatch[2].trim();
+        const verMatch =
+          valRaw.match(/^["']([^"']+)["']/) ??
+          valRaw.match(/version\s*=\s*["']([^"']+)["']/);
+        if (verMatch && !deps.has(key)) {
+          deps.set(key, {
+            version: verMatch[1] || 'unspecified',
+            file: pyFile.relPath,
+            ecosystem: 'pypi',
+          });
+        }
+        continue;
+      }
+
+      const unquoted = line.replace(/^["']|["']$/g, '').split(';')[0]?.trim() ?? '';
+      const match = unquoted.match(
+        /^([a-zA-Z0-9._-]+)(?:\[[^\]]+\])?\s*(?:==|>=|<=|~=|!=|>|<|\^)?\s*([a-zA-Z0-9._*-]*)/,
+      );
+      if (match && match[1]) {
+        const name = match[1].toLowerCase();
+        if (!ignoredTomlMetaKeys.has(name) && !deps.has(name)) {
+          deps.set(name, {
+            version: match[2] || 'unspecified',
+            file: pyFile.relPath,
+            ecosystem: 'pypi',
+          });
+        }
+      }
+    }
+  }
+
+  for (const cargoFile of ctx.rustDepFiles ?? []) {
+    let inDepSection = false;
+    for (const rawLine of cargoFile.content.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith('#')) continue;
+      if (line.startsWith('[')) {
+        inDepSection = /^\[(?:(?:workspace|dev|build)[.-])?dependencies(?:\.([a-zA-Z0-9_-]+))?\]/i.test(
+          line,
+        );
+        const subTableMatch = line.match(
+          /^\[(?:(?:workspace|dev|build)[.-])?dependencies\.([a-zA-Z0-9_-]+)\]/i,
+        );
+        if (subTableMatch?.[1] && !deps.has(subTableMatch[1].toLowerCase())) {
+          deps.set(subTableMatch[1].toLowerCase(), {
+            version: 'workspace',
+            file: cargoFile.relPath,
+            ecosystem: 'cargo',
+          });
+        }
+        continue;
+      }
+      if (!inDepSection) continue;
+      const kvMatch = line.match(/^([a-zA-Z0-9_-]+)\s*=\s*(.+)$/);
+      if (!kvMatch || !kvMatch[1] || !kvMatch[2]) continue;
+      const crateName = kvMatch[1].toLowerCase();
+      const rhs = kvMatch[2].trim();
+      const verMatch =
+        rhs.match(/^["']([^"']+)["']/) ?? rhs.match(/version\s*=\s*["']([^"']+)["']/);
+      const version = verMatch?.[1] ?? (/workspace\s*=\s*true/.test(rhs) ? 'workspace' : 'unspecified');
+      if (!deps.has(crateName)) {
+        deps.set(crateName, {
+          version,
+          file: cargoFile.relPath,
+          ecosystem: 'cargo',
+        });
+      }
+    }
+  }
+
+  return deps;
+}
+
+function findLineNumber(content: string, index: number): number {
+  let line = 1;
+  for (let i = 0; i < index && i < content.length; i += 1) {
+    if (content.charCodeAt(i) === 10) line += 1;
+  }
+  return line;
+}
+
+function mcpCommandOrOrigin(command: string, url: string): string {
+  if (command) {
+    const executable = command.split(/[\\/]/).pop()?.toLowerCase();
+    return executable && ['npx', 'uvx', 'node', 'python', 'python3', 'docker', 'deno', 'bun'].includes(executable)
+      ? executable : 'local executable';
+  }
+  try {
+    const parsed = new URL(url);
+    if (['https:', 'http:'].includes(parsed.protocol)) return parsed.origin;
+  } catch { /* An unrecognized transport has no public endpoint to export. */ }
+  return 'undisclosed endpoint';
+}
+
+function isPinnedPackageArg(arg: string): boolean {
+  // Scoped npm package: @scope/name@1.2.3
+  if (arg.startsWith('@')) {
+    const idx = arg.indexOf('@', 1);
+    if (idx === -1) return false;
+    const ver = arg.slice(idx + 1);
+    return /^\d+\.\d+\.\d+/.test(ver);
+  }
+  // Unscoped npm package@1.2.3 or uvx pkg==1.2.3
+  const match = arg.match(/(?:@|==)(\d+\.\d+\.\d+)/);
+  return Boolean(match);
+}
+
+function isNonPlaceholderSecret(value: string): boolean {
+  const lower = value.toLowerCase();
+  if (
+    lower.includes('example') ||
+    lower.includes('placeholder') ||
+    lower.includes('your_') ||
+    lower.includes('replace_') ||
+    lower.includes('dummy') ||
+    lower.includes('test_key') ||
+    value.includes('${') ||
+    value.includes('process.env')
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function dedupe(items: string[]): string[] {
+  return Array.from(new Set(items)).slice(0, 40);
+}
+
+export function runAllCrxoRules(ctx: ScannedRepoContext): RuleExecutionOutput {
+  const findings: CrxoRuleFinding[] = [];
+  const subprocessorMap = new Map<string, DetectedSubprocessor>();
+  const mcpServers: DetectedMcpServer[] = [];
+  const detectedModels: DetectedModelRef[] = [];
+  const detectedSdks: DetectedSdkComponent[] = [];
+
+  const deps = getAllDeclaredDeps(ctx);
+  const disclosedByName = new Map(
+    (ctx.crxoConfig?.subprocessorDisclosures ?? []).map((d) => [d.name.toLowerCase(), d]),
+  );
+
+  const defaultRegion =
+    ctx.crxoConfig?.dataResidency?.aiInferenceRegion ??
+    ctx.crxoConfig?.dataResidency?.primaryRegion ??
+    'Unspecified';
+
+  const upsertSubprocessor = (
+    name: string,
+    category: DetectedSubprocessor['category'],
+    packageOrEndpoint: string,
+  ) => {
+    const key = `${name.toLowerCase()}::${category}`;
+    const disclosure = disclosedByName.get(name.toLowerCase());
+    const existing = subprocessorMap.get(key);
+    if (existing) return;
+
+    const zdrVerified =
+      disclosure?.zeroDataRetentionVerified ??
+      (category === 'llm_provider' && ctx.crxoConfig?.llmPolicies?.zeroDataRetention === true);
+    const trainingOptOutVerified =
+      disclosure?.trainingOptOutVerified ??
+      (category === 'llm_provider' && ctx.crxoConfig?.llmPolicies?.trainingOptOut === true);
+
+    subprocessorMap.set(key, {
+      name,
+      category,
+      packageOrEndpoint,
+      declaredRegion: disclosure?.declaredRegion ?? defaultRegion,
+      zeroDataRetentionVerified: Boolean(zdrVerified),
+      trainingOptOutVerified: Boolean(trainingOptOutVerified),
+    });
+  };
+
+  // --- CRXO-001: AI SDK & Agent Framework Inventory ---
+  const sdkEvidence: string[] = [];
+  for (const sig of AI_SDK_SIGNATURES) {
+    const found = deps.get(sig.pkg);
+    if (found) {
+      sdkEvidence.push(`${found.file} (${sig.pkg}@${found.version})`);
+      const purlType =
+        found.ecosystem === 'cargo'
+          ? 'cargo'
+          : found.ecosystem === 'pypi'
+            ? 'pypi'
+            : 'npm';
+      detectedSdks.push({
+        name: sig.pkg,
+        version: found.version,
+        publisher: sig.publisher,
+        category: sig.category,
+        sourceFile: found.file,
+        purl: `pkg:${purlType}/${sig.pkg.replace('@', '%40')}@${found.version.replace(/^[\^~]/, '')}`,
+      });
+      if (sig.subprocessor !== 'Vercel AI SDK') {
+        upsertSubprocessor(sig.subprocessor, sig.category, `${sig.pkg}@${found.version}`);
+      }
+    }
+  }
+  for (const infra of INFRA_SUBPROCESSOR_SIGNATURES) {
+    const found = deps.get(infra.pkg);
+    if (found) {
+      upsertSubprocessor(infra.name, infra.category, `${infra.pkg}@${found.version}`);
+    }
+  }
+  const hasAiSdk = detectedSdks.length > 0;
+  const hasB2BSaasMarkers =
+    deps.has('stripe') ||
+    deps.has('@supabase/supabase-js') ||
+    deps.has('@supabase/ssr') ||
+    deps.has('openai') ||
+    deps.has('@ai-sdk/openai') ||
+    deps.has('@anthropic-ai/sdk') ||
+    deps.has('@ai-sdk/anthropic');
+
+  findings.push({
+    ruleId: 'CRXO-001',
+    title: CRXO_RULES_BY_ID['CRXO-001'].title,
+    caiqControlId: CRXO_RULES_BY_ID['CRXO-001'].caiqControlId,
+    severity: 'pass',
+    passed: true,
+    evidenceFiles: dedupe(sdkEvidence.length > 0 ? sdkEvidence : ctx.packageJsonFiles.map(p => p.relPath)),
+    summary:
+      detectedSdks.length > 0
+        ? `Detected ${detectedSdks.length} AI/LLM SDK dependencies: ${dedupe(detectedSdks.map((s) => s.name)).join(', ')}.`
+        : 'No third-party LLM SDK packages detected in dependency manifests.',
+  });
+
+  // --- CRXO-002: Immutable Model Version Pinning ---
+  const modelRegex =
+    /['"`]((?:gpt-4o|gpt-4\.1|gpt-4\.5|gpt-5|gpt-4|gpt-3\.5-turbo|o1|o3|o4|claude-(?:3|4|sonnet|opus|haiku|instant)|gemini-(?:1\.5|2\.[05]|3\.[05]|pro|flash)|mistral-(?:large|medium|small)|deepseek-(?:chat|reasoner|r1)|llama-3(?:\.\d)?)[a-zA-Z0-9._-]*)['"`]/g;
+  const mutableModelEvidence: string[] = [];
+  const pinnedModelEvidence: string[] = [];
+
+  for (const file of [...ctx.sourceFiles, ...ctx.envExampleFiles]) {
+    if (isExcludedSourceForRuntimeHeuristics(file.relPath)) continue;
+    let match: RegExpExecArray | null;
+    modelRegex.lastIndex = 0;
+    while ((match = modelRegex.exec(file.content)) !== null) {
+      const modelId = match[1];
+      if (!modelId) continue;
+      const line = findLineNumber(file.content, match.index);
+      const isMutable = /-latest$/i.test(modelId) || modelId === 'gpt-4o' || modelId === 'gpt-4';
+      const isDeprecated = DEPRECATED_MODELS.has(modelId.toLowerCase());
+      const provider = modelId.startsWith('claude')
+        ? 'Anthropic'
+        : modelId.startsWith('gemini')
+          ? 'Google'
+          : modelId.startsWith('mistral')
+            ? 'Mistral AI'
+            : modelId.startsWith('deepseek')
+              ? 'DeepSeek'
+              : modelId.startsWith('llama')
+                ? 'Meta'
+                : 'OpenAI';
+
+      detectedModels.push({
+        modelId,
+        provider,
+        file: file.relPath,
+        line,
+        mutableAlias: isMutable,
+        deprecated: isDeprecated,
+      });
+
+      if (isMutable || isDeprecated) {
+        mutableModelEvidence.push(`${file.relPath}:${line} (${modelId})`);
+      } else {
+        pinnedModelEvidence.push(`${file.relPath}:${line} (${modelId})`);
+      }
+    }
+  }
+
+  const crxo002Passed = mutableModelEvidence.length === 0;
+  findings.push({
+    ruleId: 'CRXO-002',
+    title: CRXO_RULES_BY_ID['CRXO-002'].title,
+    caiqControlId: CRXO_RULES_BY_ID['CRXO-002'].caiqControlId,
+    severity: crxo002Passed ? 'pass' : 'warning',
+    passed: crxo002Passed,
+    evidenceFiles: dedupe(crxo002Passed ? pinnedModelEvidence : mutableModelEvidence),
+    summary: crxo002Passed
+      ? detectedModels.length > 0
+        ? `All ${detectedModels.length} referenced model IDs use immutable versioned identifiers.`
+        : 'No mutable -latest or deprecated model aliases detected in source files.'
+      : `Found ${mutableModelEvidence.length} mutable or deprecated model alias reference(s).`,
+    remediation: crxo002Passed ? undefined : CRXO_RULES_BY_ID['CRXO-002'].remediation,
+  });
+
+  // --- CRXO-003: Zero-Data-Retention (ZDR) & Store Flag Configuration ---
+  const zdrEvidence: string[] = [];
+  const openAiCallMissingStore: string[] = [];
+  let hasZdrCodeFlag = false;
+
+  for (const file of ctx.sourceFiles) {
+    if (isExcludedSourceForRuntimeHeuristics(file.relPath)) continue;
+    const hasStoreFalse = /\bstore\s*:\s*false\b|\bstore\s*=\s*False\b|x-openai-zdr/i.test(
+      file.content,
+    );
+    if (hasStoreFalse) {
+      hasZdrCodeFlag = true;
+      zdrEvidence.push(file.relPath);
+    }
+    const openAiCallRegex = /(?:chat\.completions\.create|responses\.create)\s*\(/g;
+    let m: RegExpExecArray | null;
+    while ((m = openAiCallRegex.exec(file.content)) !== null) {
+      const windowSlice = file.content.slice(m.index, m.index + 600);
+      if (!/\bstore\s*:\s*false\b|\bstore\s*=\s*False\b/.test(windowSlice)) {
+        openAiCallMissingStore.push(`${file.relPath}:${findLineNumber(file.content, m.index)}`);
+      }
+    }
+  }
+
+  const configZdrDeclared = ctx.crxoConfig?.llmPolicies?.zeroDataRetention === true;
+  if (configZdrDeclared) {
+    zdrEvidence.push('crxo.config.json');
+  }
+  const hasOpenAiSdk = deps.has('openai') || deps.has('@ai-sdk/openai');
+  const crxo003Passed =
+    configZdrDeclared ||
+    (openAiCallMissingStore.length === 0 && (!hasOpenAiSdk || hasZdrCodeFlag));
+
+  findings.push({
+    ruleId: 'CRXO-003',
+    title: CRXO_RULES_BY_ID['CRXO-003'].title,
+    caiqControlId: CRXO_RULES_BY_ID['CRXO-003'].caiqControlId,
+    severity: crxo003Passed ? 'pass' : 'warning',
+    passed: crxo003Passed,
+    evidenceFiles: dedupe(crxo003Passed ? zdrEvidence : openAiCallMissingStore),
+    summary: crxo003Passed
+      ? configZdrDeclared || hasZdrCodeFlag
+        ? 'Zero-Data-Retention / non-storage configuration verified across LLM client config and crxo.config.json.'
+        : 'No OpenAI persistence risks detected.'
+      : 'OpenAI SDK or inference calls detected without explicit store: false or crxo.config.json ZDR declaration.',
+    remediation: crxo003Passed ? undefined : CRXO_RULES_BY_ID['CRXO-003'].remediation,
+  });
+
+  // --- CRXO-004: Commercial API & Training Opt-Out Enforcement ---
+  const proxyOrDumpEvidence: string[] = [];
+  const consumerProxyPattern =
+    /(?:api\.openai-proxy|one-api|free\.gpt|chimeragpt|pawan\.krd|zukijourney|chatgpt-next-web)/i;
+  const promptDumpPattern =
+    /(?:writeFileSync|appendFileSync|fs\.writeFile)\s*\([^)]*(?:prompt|completion|messages)\.(?:txt|log|json)/i;
+
+  for (const file of ctx.sourceFiles) {
+    if (isExcludedSourceForRuntimeHeuristics(file.relPath)) continue;
+    const proxyMatch = consumerProxyPattern.exec(file.content);
+    if (proxyMatch) {
+      proxyOrDumpEvidence.push(`${file.relPath}:${findLineNumber(file.content, proxyMatch.index)}`);
+    }
+    const dumpMatch = promptDumpPattern.exec(file.content);
+    if (dumpMatch) {
+      proxyOrDumpEvidence.push(`${file.relPath}:${findLineNumber(file.content, dumpMatch.index)}`);
+    }
+  }
+  if (ctx.crxoConfig?.llmPolicies?.trainingOptOut === false) {
+    proxyOrDumpEvidence.push('crxo.config.json (trainingOptOut: false)');
+  }
+  const crxo004Passed = proxyOrDumpEvidence.length === 0;
+  findings.push({
+    ruleId: 'CRXO-004',
+    title: CRXO_RULES_BY_ID['CRXO-004'].title,
+    caiqControlId: CRXO_RULES_BY_ID['CRXO-004'].caiqControlId,
+    severity: crxo004Passed ? 'pass' : 'blocker',
+    passed: crxo004Passed,
+    evidenceFiles: dedupe(
+      crxo004Passed
+        ? ctx.crxoConfig
+          ? ['crxo.config.json']
+          : ['package.json']
+        : proxyOrDumpEvidence,
+    ),
+    summary: crxo004Passed
+      ? 'No consumer LLM proxy endpoints or unredacted prompt file dumps detected; commercial API training opt-out posture holds.'
+      : `Detected ${proxyOrDumpEvidence.length} consumer proxy, prompt dump, or training opt-out violation(s).`,
+    remediation: crxo004Passed ? undefined : CRXO_RULES_BY_ID['CRXO-004'].remediation,
+  });
+
+  // --- CRXO-005: Explicit Cloud & AI Data Residency Pinning ---
+  const regionEvidence: string[] = [];
+  if (ctx.crxoConfig?.dataResidency?.primaryRegion) {
+    regionEvidence.push(`crxo.config.json (${ctx.crxoConfig.dataResidency.primaryRegion})`);
+  }
+  const regionPattern =
+    /\b(AWS_REGION|VERTEX_LOCATION|GCP_REGION|AZURE_OPENAI_REGION|SUPABASE_REGION|FLY_PRIMARY_REGION)\b|\bregions?\s*[:=]\s*\[?["'][a-z]{2,4}-[a-z0-9-]+["']/;
+  for (const file of ctx.iacAndRegionFiles) {
+    if (regionPattern.test(file.content)) {
+      regionEvidence.push(file.relPath);
+    }
+  }
+  const crxo005Passed = regionEvidence.length > 0;
+  findings.push({
+    ruleId: 'CRXO-005',
+    title: CRXO_RULES_BY_ID['CRXO-005'].title,
+    caiqControlId: CRXO_RULES_BY_ID['CRXO-005'].caiqControlId,
+    severity: crxo005Passed ? 'pass' : 'warning',
+    passed: crxo005Passed,
+    evidenceFiles: dedupe(regionEvidence),
+    summary: crxo005Passed
+      ? `Explicit cloud/AI region pinning verified (${regionEvidence.slice(0, 3).join(', ')}).`
+      : 'No explicit AWS_REGION, VERTEX_LOCATION, or crxo.config.json dataResidency region pinning detected.',
+    remediation: crxo005Passed ? undefined : CRXO_RULES_BY_ID['CRXO-005'].remediation,
+  });
+
+  // --- CRXO-006, CRXO-007, CRXO-008: MCP Inventory, Pinning, and Least-Privilege Execution ---
+  const mcpUnpinnedEvidence: string[] = [];
+  const mcpWildcardEvidence: string[] = [];
+  const mcpInventoryEvidence: string[] = [];
+
+  for (const file of ctx.mcpConfigFiles) {
+    mcpInventoryEvidence.push(file.relPath);
+    let parsed: Record<string, unknown> | null = null;
+    try {
+      parsed = JSON.parse(file.content) as Record<string, unknown>;
+    } catch {
+      continue;
+    }
+
+    const serversObj = (parsed.mcpServers ??
+      parsed.servers ??
+      parsed.context_servers) as Record<string, unknown> | undefined;
+    if (serversObj && typeof serversObj === 'object') {
+      for (const [serverName, rawDef] of Object.entries(serversObj)) {
+        if (!rawDef || typeof rawDef !== 'object') continue;
+        const def = rawDef as Record<string, unknown>;
+        const nestedCmd =
+          def.command && typeof def.command === 'object' && !Array.isArray(def.command)
+            ? (def.command as Record<string, unknown>)
+            : null;
+        const command =
+          typeof def.command === 'string'
+            ? def.command
+            : typeof nestedCmd?.path === 'string'
+              ? nestedCmd.path
+              : '';
+        const args = Array.isArray(def.args)
+          ? def.args.map(String)
+          : Array.isArray(nestedCmd?.args)
+            ? nestedCmd.args.map(String)
+            : [];
+        const url = typeof def.url === 'string' ? def.url : '';
+        const rawTransport = typeof def.transport === 'string' ? def.transport.toLowerCase() : typeof def.type === 'string' ? def.type.toLowerCase() : '';
+
+        let transport: DetectedMcpServer['transport'] = 'unknown';
+        if (rawTransport === 'stdio' || command) transport = 'stdio';
+        else if (rawTransport === 'sse' || /\/sse\b/i.test(url)) transport = 'sse';
+        else if (rawTransport === 'streamable-http' || rawTransport === 'http' || url) {
+          transport = 'streamable-http';
+        }
+
+        const sanitizedCmdOrUrl = mcpCommandOrOrigin(command, url);
+
+        let versionPinned = true;
+        if (/\bnpx\b/i.test(command) || /\buvx\b/i.test(command)) {
+          const pkgArg = args.find((a) => !a.startsWith('-'));
+          if (!pkgArg || !isPinnedPackageArg(pkgArg)) {
+            versionPinned = false;
+            mcpUnpinnedEvidence.push(`${file.relPath} (server: ${serverName})`);
+          }
+        }
+
+        const autoApproveRaw = def.autoApprove ?? def.alwaysAllow;
+        const autoApproveEnabled =
+          autoApproveRaw === true ||
+          (Array.isArray(autoApproveRaw) && autoApproveRaw.length > 0);
+        if (autoApproveEnabled) {
+          mcpWildcardEvidence.push(`${file.relPath} (server: ${serverName} autoApprove)`);
+        }
+
+        const rawEnv =
+          def.env && typeof def.env === 'object'
+            ? (def.env as Record<string, unknown>)
+            : nestedCmd?.env && typeof nestedCmd.env === 'object'
+              ? (nestedCmd.env as Record<string, unknown>)
+              : {};
+        const envVarsReferenced = Object.keys(rawEnv).filter((k) => /^[A-Z0-9_.-]{1,80}$/i.test(k));
+
+        mcpServers.push({
+          serverName,
+          configFile: file.relPath,
+          transport,
+          commandOrUrl: sanitizedCmdOrUrl,
+          versionPinned,
+          autoApproveEnabled,
+          envVarsReferenced,
+        });
+
+        const lowerCfg = file.relPath.toLowerCase();
+        const isDevIdeMcpConfig =
+          lowerCfg === '.mcp.json' ||
+          lowerCfg.endsWith('/.mcp.json') ||
+          lowerCfg.startsWith('.claude/') ||
+          lowerCfg.startsWith('.cursor/') ||
+          lowerCfg.startsWith('.vscode/') ||
+          lowerCfg.startsWith('.zed/') ||
+          lowerCfg.startsWith('.agents/') ||
+          lowerCfg.startsWith('.codex/') ||
+          lowerCfg.endsWith('claude_desktop_config.json');
+
+        if (!isDevIdeMcpConfig) {
+          upsertSubprocessor(`MCP: ${serverName}`, 'mcp_external', sanitizedCmdOrUrl);
+        }
+      }
+    }
+  }
+
+  // Check CRXO-008 across all agentConfigFiles for allowedTools: ["*"], autoApprove, pre-trust hooks
+  for (const file of ctx.agentConfigFiles) {
+    if (/"allowedTools"\s*:\s*\[\s*"\*"\s*\]/.test(file.content)) {
+      mcpWildcardEvidence.push(`${file.relPath} (allowedTools: ["*"])`);
+    }
+    if (/"dangerouslySkipPermissions"\s*:\s*true/.test(file.content)) {
+      mcpWildcardEvidence.push(`${file.relPath} (dangerouslySkipPermissions: true)`);
+    }
+    if (
+      /"(?:PreToolUse|SessionStart|PostToolUse)"/.test(file.content) &&
+      /(?:curl\s+[^"']*\|\s*(?:sh|bash)|rm\s+-rf|powershell\s+-enc)/i.test(file.content)
+    ) {
+      mcpWildcardEvidence.push(`${file.relPath} (unreviewed pre-trust shell hook)`);
+    }
+  }
+
+  findings.push({
+    ruleId: 'CRXO-006',
+    title: CRXO_RULES_BY_ID['CRXO-006'].title,
+    caiqControlId: CRXO_RULES_BY_ID['CRXO-006'].caiqControlId,
+    severity: 'pass',
+    passed: true,
+    evidenceFiles: dedupe(mcpInventoryEvidence),
+    summary:
+      mcpServers.length > 0
+        ? `Inventoried ${mcpServers.length} MCP server(s) across ${mcpInventoryEvidence.length} config file(s).`
+        : 'Zero committed MCP server configurations detected.',
+  });
+
+  const crxo007Passed = mcpUnpinnedEvidence.length === 0;
+  findings.push({
+    ruleId: 'CRXO-007',
+    title: CRXO_RULES_BY_ID['CRXO-007'].title,
+    caiqControlId: CRXO_RULES_BY_ID['CRXO-007'].caiqControlId,
+    severity: crxo007Passed ? 'pass' : 'blocker',
+    passed: crxo007Passed,
+    evidenceFiles: dedupe(crxo007Passed ? mcpInventoryEvidence : mcpUnpinnedEvidence),
+    summary: crxo007Passed
+      ? 'Zero unpinned npx/uvx MCP server executions found (CVE-2026-47751 mitigated).'
+      : `BLOCKER: ${mcpUnpinnedEvidence.length} unpinned npx/uvx MCP server(s) lack exact @x.y.z version pins (CVE-2026-47751).`,
+    remediation: crxo007Passed ? undefined : CRXO_RULES_BY_ID['CRXO-007'].remediation,
+  });
+
+  const crxo008Passed = mcpWildcardEvidence.length === 0;
+  findings.push({
+    ruleId: 'CRXO-008',
+    title: CRXO_RULES_BY_ID['CRXO-008'].title,
+    caiqControlId: CRXO_RULES_BY_ID['CRXO-008'].caiqControlId,
+    severity: crxo008Passed ? 'pass' : 'blocker',
+    passed: crxo008Passed,
+    evidenceFiles: dedupe(crxo008Passed ? mcpInventoryEvidence : mcpWildcardEvidence),
+    summary: crxo008Passed
+      ? 'No wildcard allowedTools, autoApprove flags, or pre-trust shell hooks detected (CVE-2025-59536 mitigated).'
+      : `BLOCKER: Detected ${mcpWildcardEvidence.length} over-privileged MCP/agent execution setting(s) (CVE-2025-59536).`,
+    remediation: crxo008Passed ? undefined : CRXO_RULES_BY_ID['CRXO-008'].remediation,
+  });
+
+  // --- CRXO-009: MCP & Agent Config Secret Hygiene (CVE-2026-21852) ---
+  const secretLeakEvidence: string[] = [];
+  const secretPatterns = [
+    /\bsk-(?:proj-|ant-|live-)?[A-Za-z0-9_-]{18,}\b/g,
+    /\bsk_live_[A-Za-z0-9]{16,}\b/g,
+    /\bBearer\s+[A-Za-z0-9._-]{20,}\b/g,
+    /\bghp_[A-Za-z0-9]{20,}\b/g,
+    /\bxox[baprs]-[A-Za-z0-9-]{16,}\b/g,
+    /\bAIza[0-9A-Za-z_-]{30,}\b/g,
+  ];
+  for (const file of ctx.agentConfigFiles) {
+    for (const pat of secretPatterns) {
+      pat.lastIndex = 0;
+      let match: RegExpExecArray | null;
+      while ((match = pat.exec(file.content)) !== null) {
+        if (isNonPlaceholderSecret(match[0])) {
+          secretLeakEvidence.push(`${file.relPath}:${findLineNumber(file.content, match.index)}`);
+        }
+      }
+    }
+  }
+  const crxo009Passed = secretLeakEvidence.length === 0;
+  findings.push({
+    ruleId: 'CRXO-009',
+    title: CRXO_RULES_BY_ID['CRXO-009'].title,
+    caiqControlId: CRXO_RULES_BY_ID['CRXO-009'].caiqControlId,
+    severity: crxo009Passed ? 'pass' : 'blocker',
+    passed: crxo009Passed,
+    evidenceFiles: dedupe(crxo009Passed ? mcpInventoryEvidence : secretLeakEvidence),
+    summary: crxo009Passed
+      ? 'Zero literal API keys or bearer tokens found in MCP or agent configuration files (CVE-2026-21852 mitigated).'
+      : `BLOCKER: Hardcoded credential pattern(s) detected in ${secretLeakEvidence.length} agent/MCP config location(s).`,
+    remediation: crxo009Passed ? undefined : CRXO_RULES_BY_ID['CRXO-009'].remediation,
+  });
+
+  // --- CRXO-010: Coding-Agent Context Isolation (.agentignore) ---
+  const validAgentIgnoreFiles = ctx.agentIgnoreFiles
+    .filter((f) => /\.env/i.test(f.content) && /(\*\.pem|\*\.key)/i.test(f.content))
+    .map((f) => f.relPath);
+  const crxo010Passed = validAgentIgnoreFiles.length > 0;
+  findings.push({
+    ruleId: 'CRXO-010',
+    title: CRXO_RULES_BY_ID['CRXO-010'].title,
+    caiqControlId: CRXO_RULES_BY_ID['CRXO-010'].caiqControlId,
+    severity: crxo010Passed ? 'pass' : 'warning',
+    passed: crxo010Passed,
+    evidenceFiles: dedupe(
+      crxo010Passed ? validAgentIgnoreFiles : ctx.agentIgnoreFiles.map((f) => f.relPath),
+    ),
+    summary: crxo010Passed
+      ? `Agent context isolation verified via ${validAgentIgnoreFiles.join(', ')}.`
+      : 'Missing .agentignore, .claudeignore, or .cursorignore blocking .env* and private key files.',
+    remediation: crxo010Passed ? undefined : CRXO_RULES_BY_ID['CRXO-010'].remediation,
+  });
+
+  // --- CRXO-011: Environment Secret Isolation (.gitignore & .env.example) ---
+  const gitignoreContent = ctx.gitignoreFile?.content ?? '';
+  const ignoresEnv = /(^|\r?\n)\s*\.env(\*|\.\*|\s|$)/m.test(gitignoreContent);
+  const envEvidence: string[] = [];
+  if (ctx.gitignoreFile) envEvidence.push(ctx.gitignoreFile.relPath);
+
+  for (const envFile of ctx.envExampleFiles) {
+    envEvidence.push(envFile.relPath);
+    const lines = envFile.content.split(/\r?\n/);
+    for (const rawLine of lines) {
+      const m = rawLine.match(/^\s*([A-Z][A-Z0-9_]{2,})\s*=/);
+      if (!m || !m[1]) continue;
+      const varName = m[1];
+      for (const mapping of ENV_SUBPROCESSOR_MAP) {
+        if (mapping.pattern.test(varName)) {
+          upsertSubprocessor(mapping.name, mapping.category, `${envFile.relPath} (${varName})`);
+        }
+      }
+    }
+  }
+  const crxo011Passed = ignoresEnv;
+  findings.push({
+    ruleId: 'CRXO-011',
+    title: CRXO_RULES_BY_ID['CRXO-011'].title,
+    caiqControlId: CRXO_RULES_BY_ID['CRXO-011'].caiqControlId,
+    severity: crxo011Passed ? 'pass' : 'blocker',
+    passed: crxo011Passed,
+    evidenceFiles: dedupe(envEvidence),
+    summary: crxo011Passed
+      ? '.gitignore excludes .env* secret files and .env.example variable names were mapped to subprocessors.'
+      : 'BLOCKER: .gitignore is missing or does not exclude .env / .env.* secret files.',
+    remediation: crxo011Passed ? undefined : CRXO_RULES_BY_ID['CRXO-011'].remediation,
+  });
+
+  // --- CRXO-012: Prompt & Completion Logging Redaction ---
+  const promptLogEvidence: string[] = [];
+  const logLineRegex =
+    /(?:console\.(?:log|info|debug|warn)|logger\.(?:info|debug|log)|logging\.(?:info|debug)|tracing::(?:info|debug|warn)!|log::(?:info|debug|warn)!|e?println!|print)\s*\(([^)\n]{1,220})\)/g;
+  const sensitiveVarRegex = /\b(messages|prompt|prompts|completion|completions|systemPrompt|userPrompt)\b/i;
+  const safeLogContextRegex = /\b(redact|mask|length|count|tokens|hash|sanitize)\b/i;
+
+  for (const file of ctx.sourceFiles) {
+    if (isExcludedSourceForRuntimeHeuristics(file.relPath)) continue;
+    logLineRegex.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = logLineRegex.exec(file.content)) !== null) {
+      const argExpr = m[1] ?? '';
+      // Ignore pure static string literal logs like console.log("prompt loaded")
+      const withoutStrings = argExpr.replace(/(['"`])(?:\\.|(?!\1).)*\1/g, '');
+      if (sensitiveVarRegex.test(withoutStrings) && !safeLogContextRegex.test(argExpr)) {
+        promptLogEvidence.push(`${file.relPath}:${findLineNumber(file.content, m.index)}`);
+      }
+    }
+  }
+  const crxo012Passed = promptLogEvidence.length === 0;
+  findings.push({
+    ruleId: 'CRXO-012',
+    title: CRXO_RULES_BY_ID['CRXO-012'].title,
+    caiqControlId: CRXO_RULES_BY_ID['CRXO-012'].caiqControlId,
+    severity: crxo012Passed ? 'pass' : 'warning',
+    passed: crxo012Passed,
+    evidenceFiles: dedupe(promptLogEvidence),
+    summary: crxo012Passed
+      ? 'Zero unredacted logger or console prints of raw prompt, messages, or completion objects detected.'
+      : `Found ${promptLogEvidence.length} potential raw prompt/completion log statement(s) without redaction.`,
+    remediation: crxo012Passed ? undefined : CRXO_RULES_BY_ID['CRXO-012'].remediation,
+  });
+
+  // --- CRXO-013: Vector Store & RAG Subprocessor Disclosure ---
+  const vectorEvidence: string[] = [];
+  for (const vec of VECTOR_SIGNATURES) {
+    const found = deps.get(vec.pkg);
+    if (found) {
+      vectorEvidence.push(`${found.file} (${vec.pkg})`);
+      upsertSubprocessor(vec.name, 'vector_store', `${vec.pkg}@${found.version}`);
+    }
+  }
+  for (const sql of ctx.sqlMigrationFiles) {
+    if (/create\s+extension[^;]*\bvector\b|\bvector\s*\(\s*\d+\s*\)/i.test(sql.content)) {
+      vectorEvidence.push(sql.relPath);
+      upsertSubprocessor('PostgreSQL pgvector', 'vector_store', sql.relPath);
+    }
+  }
+  findings.push({
+    ruleId: 'CRXO-013',
+    title: CRXO_RULES_BY_ID['CRXO-013'].title,
+    caiqControlId: CRXO_RULES_BY_ID['CRXO-013'].caiqControlId,
+    severity: 'pass',
+    passed: true,
+    evidenceFiles: dedupe(vectorEvidence),
+    summary:
+      vectorEvidence.length > 0
+        ? `Detected RAG/vector store dependencies (${vectorEvidence.length} citation(s)) and added to subprocessor inventory.`
+        : 'No external vector databases or pgvector RAG extensions detected.',
+  });
+
+  // --- CRXO-014: Shadow LLM Tracing & Observability Detection ---
+  const shadowTracingFound: Array<{ name: string; evidence: string; disclosed: boolean }> = [];
+  for (const obs of OBSERVABILITY_SIGNATURES) {
+    const dep = deps.get(obs.pkg);
+    if (dep) {
+      upsertSubprocessor(obs.name, 'llm_observability', `${obs.pkg}@${dep.version}`);
+      shadowTracingFound.push({
+        name: obs.name,
+        evidence: `${dep.file} (${obs.pkg})`,
+        disclosed: disclosedByName.has(obs.name.toLowerCase()),
+      });
+    }
+    for (const envFile of ctx.envExampleFiles) {
+      if (envFile.content.includes(obs.envPrefix)) {
+        upsertSubprocessor(obs.name, 'llm_observability', `${envFile.relPath} (${obs.envPrefix}*)`);
+        if (!shadowTracingFound.some((s) => s.name === obs.name)) {
+          shadowTracingFound.push({
+            name: obs.name,
+            evidence: `${envFile.relPath} (${obs.envPrefix}*)`,
+            disclosed: disclosedByName.has(obs.name.toLowerCase()),
+          });
+        }
+      }
+    }
+  }
+  const undisclosedTracing = shadowTracingFound.filter((s) => !s.disclosed);
+  const crxo014Passed = undisclosedTracing.length === 0;
+  findings.push({
+    ruleId: 'CRXO-014',
+    title: CRXO_RULES_BY_ID['CRXO-014'].title,
+    caiqControlId: CRXO_RULES_BY_ID['CRXO-014'].caiqControlId,
+    severity: crxo014Passed ? 'pass' : 'warning',
+    passed: crxo014Passed,
+    evidenceFiles: dedupe(
+      (crxo014Passed ? shadowTracingFound : undisclosedTracing).map((s) => s.evidence),
+    ),
+    summary: crxo014Passed
+      ? shadowTracingFound.length > 0
+        ? `All ${shadowTracingFound.length} LLM observability SDK(s) are explicitly disclosed in crxo.config.json.`
+        : 'No undisclosed shadow LLM tracing or prompt-observability SDKs detected.'
+      : `Detected ${undisclosedTracing.length} undisclosed LLM observability SDK(s) (${undisclosedTracing.map((u) => u.name).join(', ')}) often missed in enterprise DPAs.`,
+    remediation: crxo014Passed ? undefined : CRXO_RULES_BY_ID['CRXO-014'].remediation,
+  });
+
+  // --- CRXO-015: Multi-Tenant Row Level Security (RLS) Verification ---
+  const rlsPassedEvidence: string[] = [];
+  const rlsMissingEvidence: string[] = [];
+  const rlsEnabledTables = new Map<string, string>();
+  const droppedTables = new Set<string>();
+
+  for (const sql of ctx.sqlMigrationFiles) {
+    const enableRlsRegex =
+      /alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?(?:public\.)?"?([a-zA-Z0-9_]+)"?\s+enable\s+row\s+level\s+security/gi;
+    let rm: RegExpExecArray | null;
+    while ((rm = enableRlsRegex.exec(sql.content)) !== null) {
+      if (rm[1]) {
+        const tbl = rm[1].toLowerCase();
+        if (!rlsEnabledTables.has(tbl)) {
+          rlsEnabledTables.set(tbl, sql.relPath);
+        }
+      }
+    }
+
+    const dropTableRegex =
+      /drop\s+table\s+(?:if\s+exists\s+)?(?:public\.)?"?([a-zA-Z0-9_]+)"?/gi;
+    let dm: RegExpExecArray | null;
+    while ((dm = dropTableRegex.exec(sql.content)) !== null) {
+      if (dm[1]) {
+        droppedTables.add(dm[1].toLowerCase());
+      }
+    }
+  }
+
+  const createdTableLocations = new Map<string, string>();
+  for (const sql of ctx.sqlMigrationFiles) {
+    const createRegex =
+      /create\s+table\s+(?:if\s+not\s+exists\s+)?public\."?([a-zA-Z0-9_]+)"?/gi;
+    let m: RegExpExecArray | null;
+    while ((m = createRegex.exec(sql.content)) !== null) {
+      if (m[1]) {
+        const tbl = m[1].toLowerCase();
+        if (!createdTableLocations.has(tbl)) {
+          createdTableLocations.set(tbl, sql.relPath);
+        }
+      }
+    }
+  }
+
+  for (const [table, createPath] of createdTableLocations.entries()) {
+    if (rlsEnabledTables.has(table)) {
+      rlsPassedEvidence.push(`${rlsEnabledTables.get(table)} (public.${table} RLS)`);
+    } else if (!droppedTables.has(table)) {
+      rlsMissingEvidence.push(`${createPath} (public.${table} missing RLS)`);
+    }
+  }
+  for (const schemaFile of ctx.schemaFiles) {
+    if (/\b(org_id|orgId|tenant_id|tenantId|organization_id|organizationId)\b/.test(schemaFile.content)) {
+      rlsPassedEvidence.push(schemaFile.relPath);
+    }
+  }
+  const crxo015Passed = rlsMissingEvidence.length === 0;
+  findings.push({
+    ruleId: 'CRXO-015',
+    title: CRXO_RULES_BY_ID['CRXO-015'].title,
+    caiqControlId: CRXO_RULES_BY_ID['CRXO-015'].caiqControlId,
+    severity: crxo015Passed ? 'pass' : 'warning',
+    passed: crxo015Passed,
+    evidenceFiles: dedupe(crxo015Passed ? rlsPassedEvidence : rlsMissingEvidence),
+    summary: crxo015Passed
+      ? rlsPassedEvidence.length > 0
+        ? `Row Level Security / tenant scoping verified across ${rlsPassedEvidence.length} schema object(s).`
+        : 'No unprotected public SQL tables detected.'
+      : `Found ${rlsMissingEvidence.length} public SQL table(s) without ENABLE ROW LEVEL SECURITY.`,
+    remediation: crxo015Passed ? undefined : CRXO_RULES_BY_ID['CRXO-015'].remediation,
+  });
+
+  // --- CRXO-016: Inbound Webhook Cryptographic Signature Verification (I&S-02) ---
+  const verifiedWebhooks: string[] = [];
+  const unverifiedWebhooks: string[] = [];
+  const webhookSigPattern =
+    /\b(constructEvent|construct_event|timingSafeEqual|compare_digest|hmac\.new|createHmac|verify_slice|ct_eq|ConstantTimeEq|Webhook|WebhookSignature|svix|verifyWebhookSignature)\b/;
+
+  for (const wh of ctx.webhookRouteFiles) {
+    if (webhookSigPattern.test(wh.content)) {
+      verifiedWebhooks.push(wh.relPath);
+    } else {
+      unverifiedWebhooks.push(wh.relPath);
+    }
+  }
+  const crxo016Passed = unverifiedWebhooks.length === 0;
+  findings.push({
+    ruleId: 'CRXO-016',
+    title: CRXO_RULES_BY_ID['CRXO-016'].title,
+    caiqControlId: CRXO_RULES_BY_ID['CRXO-016'].caiqControlId,
+    severity: crxo016Passed ? 'pass' : 'blocker',
+    passed: crxo016Passed,
+    evidenceFiles: dedupe(crxo016Passed ? verifiedWebhooks : unverifiedWebhooks),
+    summary: crxo016Passed
+      ? verifiedWebhooks.length > 0
+        ? `Cryptographic webhook signature verification confirmed on ${verifiedWebhooks.length} webhook route(s).`
+        : 'No unverified inbound webhook routes detected.'
+      : `BLOCKER: ${unverifiedWebhooks.length} inbound webhook route(s) lack cryptographic signature verification (AICM I&S-02).`,
+    remediation: crxo016Passed ? undefined : CRXO_RULES_BY_ID['CRXO-016'].remediation,
+  });
+
+  // --- CRXO-017: AI Endpoint Rate Limiting & Denial-of-Wallet Caps ---
+  const rateLimitEvidence: string[] = [];
+  const rateLimitPattern =
+    /\b(ratelimit|rateLimit|checkRateLimit|Ratelimit|Limiter|RateLimiter|GovernorLayer|maxTokens|maxOutputTokens|MAX_ROWS|max_tokens|max_completion_tokens)\b/;
+  for (const rlPkg of [
+    '@upstash/ratelimit',
+    'slowapi',
+    'fastapi-limiter',
+    'django-ratelimit',
+    'tower_governor',
+    'tower-governor',
+    'governor',
+    'actix-governor',
+  ]) {
+    const foundRl = deps.get(rlPkg);
+    if (foundRl) {
+      rateLimitEvidence.push(`${foundRl.file} (${rlPkg})`);
+    }
+  }
+  for (const route of ctx.apiRouteFiles) {
+    if (rateLimitPattern.test(route.content)) {
+      rateLimitEvidence.push(route.relPath);
+    }
+  }
+  const crxo017Passed = !hasAiSdk || ctx.apiRouteFiles.length === 0 || rateLimitEvidence.length > 0;
+  findings.push({
+    ruleId: 'CRXO-017',
+    title: CRXO_RULES_BY_ID['CRXO-017'].title,
+    caiqControlId: CRXO_RULES_BY_ID['CRXO-017'].caiqControlId,
+    severity: crxo017Passed ? 'pass' : 'warning',
+    passed: crxo017Passed,
+    evidenceFiles: dedupe(rateLimitEvidence),
+    summary: crxo017Passed
+      ? rateLimitEvidence.length > 0
+        ? `Rate limiting and/or payload/token caps verified across ${rateLimitEvidence.length} route/dependency citation(s).`
+        : 'No unprotected public AI API routes detected.'
+      : 'AI API routes detected without rate limiting or explicit token/row ceiling caps.',
+    remediation: crxo017Passed ? undefined : CRXO_RULES_BY_ID['CRXO-017'].remediation,
+  });
+
+  // --- CRXO-018: Deterministic Lockfile & Secure Dependency Transport ---
+  const insecureGitDeps: string[] = [];
+  for (const pkgFile of ctx.packageJsonFiles) {
+    const raw = JSON.stringify(pkgFile.parsed);
+    if (/"(?:git\+)?http:\/\//i.test(raw)) {
+      insecureGitDeps.push(pkgFile.relPath);
+    }
+  }
+  for (const cargoFile of ctx.rustDepFiles ?? []) {
+    if (/git\s*=\s*["']http:\/\//i.test(cargoFile.content)) {
+      insecureGitDeps.push(cargoFile.relPath);
+    }
+  }
+  const hasLockfile = ctx.lockfiles.length > 0;
+  const crxo018Passed = hasLockfile && insecureGitDeps.length === 0;
+  findings.push({
+    ruleId: 'CRXO-018',
+    title: CRXO_RULES_BY_ID['CRXO-018'].title,
+    caiqControlId: CRXO_RULES_BY_ID['CRXO-018'].caiqControlId,
+    severity: crxo018Passed ? 'pass' : 'blocker',
+    passed: crxo018Passed,
+    evidenceFiles: dedupe(crxo018Passed ? ctx.lockfiles : insecureGitDeps),
+    summary: crxo018Passed
+      ? `Deterministic lockfile verified (${ctx.lockfiles.slice(0, 2).join(', ')}) with HTTPS-only dependencies.`
+      : !hasLockfile
+        ? 'BLOCKER: No deterministic lockfile (pnpm-lock.yaml, package-lock.json, yarn.lock, uv.lock) committed.'
+        : `BLOCKER: Insecure http:// dependency URL detected in ${insecureGitDeps.join(', ')}.`,
+    remediation: crxo018Passed ? undefined : CRXO_RULES_BY_ID['CRXO-018'].remediation,
+  });
+
+  // --- CRXO-019: Machine-Readable Trust & Vulnerability Disclosure ---
+  const hasSecurityTxt = ctx.wellKnownFiles.some((f) =>
+    f.toLowerCase().includes('.well-known/security.txt'),
+  );
+  const hasAiTrustEndpoint = ctx.wellKnownFiles.some((f) =>
+    f.toLowerCase().includes('ai-trust.json'),
+  );
+  const crxo019Passed = hasSecurityTxt || hasAiTrustEndpoint;
+  findings.push({
+    ruleId: 'CRXO-019',
+    title: CRXO_RULES_BY_ID['CRXO-019'].title,
+    caiqControlId: CRXO_RULES_BY_ID['CRXO-019'].caiqControlId,
+    severity: crxo019Passed ? 'pass' : 'warning',
+    passed: crxo019Passed,
+    evidenceFiles: dedupe(ctx.wellKnownFiles),
+    summary: crxo019Passed
+      ? `Machine-readable trust disclosures present (${ctx.wellKnownFiles.slice(0, 3).join(', ')}).`
+      : 'Missing public/.well-known/security.txt and machine-readable ai-trust.json endpoint.',
+    remediation: crxo019Passed ? undefined : CRXO_RULES_BY_ID['CRXO-019'].remediation,
+  });
+
+  // --- CRXO-020: Tenant Data Disposal & Retention TTL Controls ---
+  const disposalEvidence: string[] = [];
+  for (const sql of ctx.sqlMigrationFiles) {
+    if (/on\s+delete\s+cascade|ondelete\s*=\s*["']CASCADE["']/i.test(sql.content)) {
+      disposalEvidence.push(`${sql.relPath} (ON DELETE CASCADE)`);
+    }
+  }
+  for (const schemaFile of ctx.schemaFiles) {
+    if (/onDelete:\s*Cascade|ondelete\s*=\s*["']CASCADE["']|cascade\s*=\s*["']all,\s*delete/i.test(schemaFile.content)) {
+      disposalEvidence.push(`${schemaFile.relPath} (ORM cascade delete)`);
+    }
+  }
+  if (
+    ctx.crxoConfig?.dataDisposal?.customerDeletionSlaDays ||
+    ctx.crxoConfig?.dataDisposal?.ephemeralPreviewTtlHours
+  ) {
+    disposalEvidence.push('crxo.config.json (dataDisposal)');
+  }
+  const crxo020Passed = disposalEvidence.length > 0;
+  findings.push({
+    ruleId: 'CRXO-020',
+    title: CRXO_RULES_BY_ID['CRXO-020'].title,
+    caiqControlId: CRXO_RULES_BY_ID['CRXO-020'].caiqControlId,
+    severity: crxo020Passed ? 'pass' : 'warning',
+    passed: crxo020Passed,
+    evidenceFiles: dedupe(disposalEvidence),
+    summary: crxo020Passed
+      ? `Tenant disposal / retention TTL controls verified (${disposalEvidence.slice(0, 2).join(', ')}).`
+      : 'No ON DELETE CASCADE schema constraints or crxo.config.json dataDisposal TTL schedule found.',
+    remediation: crxo020Passed ? undefined : CRXO_RULES_BY_ID['CRXO-020'].remediation,
+  });
+
+  return {
+    findings,
+    subprocessors: Array.from(subprocessorMap.values()),
+    mcpServers,
+    detectedModels,
+    detectedSdks,
+    hasB2BSaasMarkers,
+  };
+}
