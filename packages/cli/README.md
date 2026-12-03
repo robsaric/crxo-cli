@@ -2,7 +2,7 @@
 
 **Continuous Risk & eXecution Oversight for AI codebases - turn your repository into deterministic enterprise buyer proof in under 5 seconds.**
 
-Local-first AI security and procurement verifier for TypeScript, Python, and Rust repositories. Generates OWASP CycloneDX 1.7 AI-BOMs, pre-scores the 33-control AI Security Scorecard 2027, exports OASIS SARIF 2.1.0, and catches model, Zero-Data-Retention (ZDR), and MCP drift in CI. Zero login, $0 LLM tokens, and zero source code uploaded.
+Deterministic, zero-upload AI security and procurement verifier for TypeScript, Python, and Rust repositories. Generates OWASP CycloneDX 1.7 AI-BOMs, pre-scores the 33-control AI Security Scorecard 2027, exports OASIS SARIF 2.1.0, and catches model, Zero-Data-Retention (ZDR), and MCP drift in CI. Zero login, $0 LLM tokens, and zero source code uploaded.
 
 ---
 
@@ -18,10 +18,10 @@ Enterprise security teams no longer ask *"Do you use AI?"* They ask: *"Prove in 
 
 CRXO verifies what your repository actually configures at a specific Git commit (`Observed in code`) while keeping HR, legal, and organizational controls explicitly separated (`Declared policy` / `Needs input`) rather than fabricating compliance prose.
 
-### 3. Local-First by Design (Proof Leaves, Source Code Stays)
-Inspired by [local-first software principles](https://martin.kleppmann.com/papers/local-first.pdf), verification belongs where the code lives: open-source, offline, fast (`<5s`), and inspectable.
-- **Zero source-code upload**: Raw source files, `.env` secrets, private keys, and Git diffs never leave your laptop or CI runner.
-- **Open artifacts you own forever**: Every scan writes standard `.crxo/ai-trust.json` (OWASP CycloneDX 1.7), `AI-TRUST.md`, optional `.crxo/crxo.sarif` (OASIS SARIF 2.1.0), CSV/Markdown scorecards, and offline-verifiable Ed25519 commit receipts (`crxo receipt verify`) with zero vendor lock-in.
+### 3. Zero-Upload & Open-Standard by Design (Proof Leaves, Source Code Stays)
+Verification runs where the code lives (your laptop or CI runner) and outputs open schemas rather than proprietary vendor formats:
+- **Zero source-code upload**: Raw source files, `.env` secrets, private keys, and Git diffs never leave your machine or require third-party GitHub OAuth read tokens.
+- **Open standards over vendor lock-in**: Every scan writes standard `.crxo/ai-trust.json` (OWASP CycloneDX 1.7), `AI-TRUST.md`, optional `.crxo/crxo.sarif` (OASIS SARIF 2.1.0), CSV/Markdown scorecards, and offline-verifiable Ed25519 commit receipts (`crxo receipt verify`).
 
 ---
 
