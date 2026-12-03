@@ -19,6 +19,11 @@ export const CRXO_RULE_IDS = [
   'CRXO-018',
   'CRXO-019',
   'CRXO-020',
+  'CRXO-021',
+  'CRXO-022',
+  'CRXO-023',
+  'CRXO-024',
+  'CRXO-025',
 ] as const;
 
 export type CrxoRuleId = (typeof CRXO_RULE_IDS)[number];
@@ -280,6 +285,71 @@ export const CRXO_RULES_CATALOG: readonly CrxoRuleDefinition[] = [
       'Checks for ON DELETE CASCADE tenant cleanup constraints or an explicit retention TTL schedule for GDPR/enterprise offboarding.',
     remediation:
       'Add ON DELETE CASCADE foreign keys on tenant-owned tables and declare deletion SLAs in crxo.config.json.',
+  },
+  {
+    ruleId: 'CRXO-021',
+    title: 'Model Output Schema Validation & Unsafe Sink Guard',
+    caiqControlId: 'AIS-09',
+    domain: 'Application & Interface Security',
+    owaspAgenticRef: 'LLM10:2026 Improper Output Handling',
+    defaultFailSeverity: 'blocker',
+    targetFiles: '*.ts, *.tsx, *.js, *.py, *.rs',
+    description:
+      'Blocks raw LLM or agent completion variables passed directly into dangerouslySetInnerHTML, eval(), new Function(), or shell exec(), and verifies structured output validation.',
+    remediation:
+      'Validate model outputs with strict schemas (Zod generateObject, Pydantic response_format) and sanitize or parameterize before rendering HTML, querying SQL, or invoking processes.',
+  },
+  {
+    ruleId: 'CRXO-022',
+    title: 'Remote MCP Endpoint Domain Allowlist (SEP-2640)',
+    caiqControlId: 'MCP-04',
+    domain: 'Supply Chain & Model Security',
+    owaspAgenticRef: 'ASI02 Tool Misuse / ASI04 Supply Chain',
+    defaultFailSeverity: 'warning',
+    targetFiles: '.mcp.json, .cursor/mcp.json, .claude/settings.json, crxo.config.json',
+    description:
+      'Verifies that remote HTTP/SSE Model Context Protocol (MCP) endpoints match an explicit trusted origin allowlist in crxo.config.json so remote servers cannot push unreviewed skills.',
+    remediation:
+      'Declare approved remote MCP origins under mcpAllowlist in crxo.config.json and remove unverified third-party SSE or Streamable HTTP MCP URLs.',
+  },
+  {
+    ruleId: 'CRXO-023',
+    title: 'AI Tool-Call Tenant & Session Authorization Gate',
+    caiqControlId: 'IAM-06',
+    domain: 'Identity & Access Management',
+    owaspAgenticRef: 'ASI03 Identity & Privilege Abuse',
+    defaultFailSeverity: 'blocker',
+    targetFiles: '*.ts, *.tsx, *.py, *.rs (AI tool definitions)',
+    description:
+      'Flags AI agent tool handlers (tool({ execute }), @tool, function_tool) that query database clients without referencing caller session, user, or tenant identity.',
+    remediation:
+      'Enforce explicit session/userId/tenantId authorization inside every AI tool execute handler rather than relying on system prompts to restrict cross-tenant access.',
+  },
+  {
+    ruleId: 'CRXO-024',
+    title: 'Agent Action & Tool-Call Telemetry (SIEM / OpenTelemetry)',
+    caiqControlId: 'LOG-04',
+    domain: 'Logging & Monitoring',
+    owaspAgenticRef: 'NIST AI RMF MANAGE 4.1',
+    defaultFailSeverity: 'warning',
+    targetFiles: 'package.json, pyproject.toml, Cargo.toml, instrumentation.*, *.ts, *.py',
+    description:
+      'Verifies OpenTelemetry (@vercel/otel, @opentelemetry/api, opentelemetry-sdk, tracing-opentelemetry) or structured audit telemetry in repositories running AI models or MCP tools.',
+    remediation:
+      'Wire OpenTelemetry or structured audit event logging on AI inference and MCP tool invocations so security teams can monitor machine-speed agent actions.',
+  },
+  {
+    ruleId: 'CRXO-025',
+    title: 'Rogue-Agent Kill Switch & Runtime Circuit Breaker',
+    caiqControlId: 'AIS-12',
+    domain: 'Application & Interface Security',
+    owaspAgenticRef: 'ASI10 Rogue Agents / NIST MANAGE 2.4',
+    defaultFailSeverity: 'warning',
+    targetFiles: 'package.json, .env.example, crxo.config.json, *.ts, *.py, *.rs',
+    description:
+      'Verifies a feature-flag or environment circuit breaker (@flags-sdk, LaunchDarkly, Statsig, AI_KILL_SWITCH, AGENT_KILL_SWITCH, or crxo.config.json agentKillSwitch) to disable agent execution in one step.',
+    remediation:
+      'Gate autonomous agent and MCP tool execution behind a runtime feature flag or environment kill switch and document the revocation step in crxo.config.json.',
   },
 ];
 

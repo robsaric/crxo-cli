@@ -4,6 +4,17 @@ All notable changes to `@crxo/cli` (CRXO: Continuous Risk & eXecution Oversight)
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-02
+
+### Added
+- **5 new deterministic AI & agent execution checks (`CRXO-021` through `CRXO-025`)**, expanding `@crxo/cli` to 25 rules and lifting *AI Security Scorecard 2027* Block A technical code coverage to `14/15` (`93%`):
+  - `CRXO-021` (Blocker): Model Output Schema Validation & Unsafe Sink Guard (`OWASP LLM10:2026` - blocks raw model output flowing into `dangerouslySetInnerHTML`, `eval()`, `new Function()`, or shell `exec()`).
+  - `CRXO-022` (Warning): Remote MCP Endpoint Domain Allowlist (`SEP-2640` / `ASI02` / `ASI04` - verifies remote HTTP/SSE MCP origins against `crxo.config.json` `mcpAllowlist`).
+  - `CRXO-023` (Blocker): AI Tool-Call Tenant & Session Authorization Gate (`OWASP ASI03` - flags AI `tool()` / `@tool` handlers querying database clients without verifying caller session/tenant identity).
+  - `CRXO-024` (Warning): Agent Action & Tool-Call Telemetry (`NIST AI RMF MANAGE 4.1` - verifies OpenTelemetry or structured security audit logging when runtime agent tools or production MCP servers execute).
+  - `CRXO-025` (Warning): Rogue-Agent Kill Switch & Runtime Circuit Breaker (`OWASP ASI10` - verifies a feature-flag or environment kill switch gating autonomous agent execution).
+- **2027 AI Security Scorecard Exporter (`--scorecard-2027` & `--scorecard-out <path>`)**: Pre-scores all 33 controls (`Block A: A1-A15`, `Block B: B1-B10`, `Block C: C1-C8`) locally in under 5 seconds into terminal, `.md`, `.csv`, or `.json` formats while strictly separating `VERIFIED_IN_CODE`, `DECLARED_POLICY` (`governance2027`), and `NEEDS_FOUNDER_INPUT`.
+
 ## [0.2.1] - 2026-12-02
 
 ### Added

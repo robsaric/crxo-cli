@@ -63,6 +63,7 @@ function renderDefaultCrxoConfig(cwd: string): string {
           customerDeletionSlaDays: 30,
           cascadeDeleteEnabled: true,
         },
+        mcpAllowlist: [],
       },
       null,
       2,

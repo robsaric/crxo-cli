@@ -33,7 +33,7 @@ describe('SARIF 2.1.0 interoperability (--sarif & --with-sarif)', () => {
     const run = sarif.runs[0]!;
     expect(run.tool.driver.name).toBe('CRXO');
     expect(run.tool.driver.semanticVersion).toBe(CLI_VERSION);
-    expect(run.tool.driver.rules).toHaveLength(20);
+    expect(run.tool.driver.rules).toHaveLength(25);
 
     const mcpResult = run.results.find((r) => r.ruleId === 'CRXO-007');
     expect(mcpResult).toBeDefined();

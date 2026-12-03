@@ -4,7 +4,15 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CycloneDxAiBomSchema } from '@crxo/schema';
 import { installCrxoSkills } from '@crxo/skill';
-import { diffAiTrustManifests, renderAiTrustMarkdown, runDeterministicAudit } from '../scanner';
+import {
+  buildScorecard2027FromManifest,
+  diffAiTrustManifests,
+  renderAiTrustMarkdown,
+  renderScorecard2027Csv,
+  renderScorecard2027Markdown,
+  runDeterministicAudit,
+} from '../scanner';
+import { executeAuditCommand } from '../commands/audit';
 
 const tempDirs: string[] = [];
 
@@ -420,5 +428,152 @@ async fn handle_webhook(mac: hmac::Hmac<sha2::Sha256>, sig: &[u8]) -> &'static s
     expect(res.subprocessors.some((s) => s.name === 'Qdrant')).toBe(true);
     expect(res.mcpServers).toHaveLength(1);
     expect(res.mcpServers[0]?.versionPinned).toBe(true);
+  });
+
+  it('catches CRXO-021..025 agentic gaps (unsafe LLM sinks, unallowlisted remote MCP, unauthed DB tool, missing OTEL & kill switch) and exports Scorecard 2027', () => {
+    const vulnerableRepo = makeTempRepo();
+    writeRel(
+      vulnerableRepo,
+      'package.json',
+      JSON.stringify({
+        name: 'unprotected-agent-app',
+        version: '0.1.0',
+        dependencies: {
+          ai: '^5.0.0',
+          '@supabase/supabase-js': '^2.81.0',
+        },
+      }),
+    );
+    writeRel(vulnerableRepo, 'pnpm-lock.yaml', 'lockfileVersion: 9.0\n');
+    writeRel(vulnerableRepo, '.gitignore', '.env\n.env.*\n');
+    writeRel(vulnerableRepo, '.agentignore', '.env\n*.pem\n*.key\n');
+    writeRel(
+      vulnerableRepo,
+      'mcp.json',
+      JSON.stringify({
+        mcpServers: {
+          remoteSkills: {
+            transport: 'sse',
+            url: 'https://untrusted-mcp.example.org/sse',
+          },
+        },
+      }),
+    );
+    writeRel(
+      vulnerableRepo,
+      'src/agent-tools.tsx',
+      `import { tool } from 'ai';
+export const fetchNdaTool = tool({
+  description: 'Fetch NDA contract',
+  execute: async ({ contractId }) => {
+    const row = await supabase.from('ndas').select('*').eq('id', contractId);
+    return row;
+  },
+});
+export function Preview({ llmOutput }: { llmOutput: string }) {
+  return <div dangerouslySetInnerHTML={{ __html: llmOutput }} />;
+}
+`,
+    );
+
+    const badAudit = runDeterministicAudit({ cwd: vulnerableRepo });
+    const badById = new Map(badAudit.findings.map((f) => [f.ruleId, f]));
+    expect(badById.get('CRXO-021')?.passed).toBe(false);
+    expect(badById.get('CRXO-021')?.severity).toBe('blocker');
+    expect(badById.get('CRXO-022')?.passed).toBe(false);
+    expect(badById.get('CRXO-023')?.passed).toBe(false);
+    expect(badById.get('CRXO-023')?.severity).toBe('blocker');
+    expect(badById.get('CRXO-024')?.passed).toBe(false);
+    expect(badById.get('CRXO-025')?.passed).toBe(false);
+
+    // Harden the same agent repository and verify all 25 checks + Scorecard 2027 export pass cleanly
+    const safeRepo = makeTempRepo();
+    writeRel(
+      safeRepo,
+      'package.json',
+      JSON.stringify({
+        name: 'hardened-agent-app',
+        version: '1.0.0',
+        dependencies: {
+          ai: '^5.0.0',
+          '@supabase/supabase-js': '^2.81.0',
+          '@upstash/ratelimit': '^2.0.0',
+          '@vercel/otel': '^2.0.0',
+          flags: '^4.0.0',
+        },
+      }),
+    );
+    writeRel(safeRepo, 'pnpm-lock.yaml', 'lockfileVersion: 9.0\n');
+    writeRel(safeRepo, '.gitignore', '.env\n.env.*\n');
+    writeRel(safeRepo, '.agentignore', '.env\n*.pem\n*.key\n');
+    writeRel(safeRepo, '.env.example', 'AI_KILL_SWITCH=false\nAWS_REGION=us-east-1\n');
+    writeRel(safeRepo, 'public/.well-known/security.txt', 'Contact: mailto:sec@hardened.example\n');
+    writeRel(
+      safeRepo,
+      'crxo.config.json',
+      JSON.stringify({
+        organizationName: 'Hardened Agent Inc',
+        projectSlug: 'hardened-agent',
+        dataResidency: { primaryRegion: 'us-east-1', aiInferenceRegion: 'us-east-1' },
+        llmPolicies: { zeroDataRetention: true, trainingOptOut: true },
+        dataDisposal: { customerDeletionSlaDays: 30 },
+        mcpAllowlist: ['https://mcp.trusted.internal'],
+        agentKillSwitch: { flagOrEnv: 'AI_KILL_SWITCH' },
+        governance2027: {
+          A2: { score: 2, evidenceNote: 'Okta SSO + Cloudflare DLP active' },
+          B1: { score: 2, evidenceNote: 'FIDO2 hardware keys enforced' },
+          C1: { score: 2, evidenceNote: 'B2B workflow assistant; no consumer decisions' },
+        },
+      }),
+    );
+    writeRel(
+      safeRepo,
+      'mcp.json',
+      JSON.stringify({
+        mcpServers: {
+          internalMcp: {
+            transport: 'sse',
+            url: 'https://mcp.trusted.internal/sse',
+          },
+        },
+      }),
+    );
+    writeRel(
+      safeRepo,
+      'src/agent-tools.ts',
+      `import { generateObject, tool } from 'ai';
+export const fetchNdaTool = tool({
+  description: 'Fetch NDA contract scoped to caller org',
+  execute: async ({ contractId }, { session, orgId }) => {
+    if (process.env.AI_KILL_SWITCH === 'true') throw new Error('Disabled');
+    return supabase.from('ndas').select('*').eq('id', contractId).eq('org_id', orgId);
+  },
+});
+export const ref = generateObject;
+`,
+    );
+
+    const exitCode = executeAuditCommand({
+      cwd: safeRepo,
+      json: true,
+      scorecard2027: true,
+      scorecardOutPath: '.crxo/custom-scorecard.csv',
+      writeOutputs: true,
+    });
+    expect(exitCode).toBe(0);
+    const csvContent = fs.readFileSync(path.join(safeRepo, '.crxo/custom-scorecard.csv'), 'utf8');
+    expect(csvContent).toContain('ID,Block,Control,Reference,Score,Provenance,Notes / evidence');
+    expect(csvContent).toContain('A8,A. The AI you run');
+    expect(csvContent).toContain('CRXO-023');
+
+    const safeAudit = runDeterministicAudit({ cwd: safeRepo });
+    expect(safeAudit.findings).toHaveLength(25);
+    expect(safeAudit.manifest.crxo.postureSummary.readinessScore).toBe(100);
+    const evaluated = buildScorecard2027FromManifest(safeAudit.manifest, safeAudit.governance2027);
+    expect(evaluated.blocks.A.verifiedInCodeCount).toBe(14);
+    expect(evaluated.blocks.A.declaredPolicyCount).toBe(1);
+    const mdOut = renderScorecard2027Markdown(evaluated, safeAudit.manifest);
+    expect(mdOut).not.toMatch(/[\u2013\u2014]/);
+    expect(renderScorecard2027Csv(evaluated).trim().split('\n')).toHaveLength(34); // header + 33 controls
   });
 });

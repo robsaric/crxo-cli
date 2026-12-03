@@ -11,6 +11,7 @@ Deterministic local AI procurement scanner, MCP supply-chain & guardrail verifie
 Invoke `@crxo/cli` non-interactively (zero login, `<5s`, deterministic exit code `0` = pass / `1` = blocker found) whenever a repository adds AI SDKs, MCP servers, prompt logging, or prepares for enterprise security review:
 
 - **Audit & parse machine-readable JSON**: `npx @crxo/cli audit --json`
+- **Export pre-scored 2027 AI Security Scorecard (`.md` + `.csv`)**: `npx @crxo/cli audit --scorecard-2027`
 - **Wire GitHub Actions CI + SARIF 2.1.0 + `.agentignore` in one command**: `npx @crxo/cli init --ci`
 - **Export SARIF 2.1.0 for Claude Security / GitHub Code Scanning**: `npx @crxo/cli audit --sarif-out .crxo/crxo.sarif`
 - **Ingest sanitized external SARIF counts**: `npx @crxo/cli audit --with-sarif ./security-review.sarif`
@@ -18,8 +19,11 @@ Invoke `@crxo/cli` non-interactively (zero login, `<5s`, deterministic exit code
 ## Quickstart
 
 ```bash
-# 1. Run 20 deterministic AI procurement checks locally (<5s, $0 tokens)
+# 1. Run 25 deterministic AI procurement checks locally (<5s, $0 tokens)
 npx @crxo/cli audit
+
+# 2. Pre-score the 33-control AI Security Scorecard 2027 (.md & .csv) from Git code
+npx @crxo/cli audit --scorecard-2027
 
 # 2. Scaffold .agentignore, crxo.config.json, and GitHub Actions SARIF CI in one step
 npx @crxo/cli init --ci
@@ -72,14 +76,14 @@ jobs:
 
 `npx @crxo/cli audit` and `npx @crxo/cli diff` run 100% offline on Node `>= 20`. Raw source code, `.env` values, secrets, raw evaluation prompts, and Git diffs never leave your laptop or CI runner. Only a schema-validated CycloneDX 1.7 `ai-trust.json` manifest is transmitted if you explicitly run `npx @crxo/cli preview` or `npx @crxo/cli publish`.
 
-## What `crxo` Verifies (`CRXO-001` to `CRXO-020`)
+## What `crxo` Verifies (`CRXO-001` to `CRXO-025` + 2027 AI Security Scorecard)
 
 1. **Models, Retention & Residency**: Node, Python & Rust AI SDK inventory, dated model version pinning, Zero-Data-Retention (`store: false` / ZDR), commercial API training opt-outs, and explicit cloud region pins.
-2. **Agent & MCP Guardrails**: `.mcp.json` / `.cursor/mcp.json` / `.claude/settings.json` / `.zed/settings.json` inventory, pinned `npx`/`uvx` semver versions, blocks on `allowedTools: ["*"]` and `autoApprove`, secret-free agent configs, and `.agentignore` context isolation.
+2. **Agent, MCP & Output Guardrails**: `.mcp.json` / `.cursor/mcp.json` / `.claude/settings.json` / `.zed/settings.json` inventory, pinned `npx`/`uvx` semver versions, remote `SEP-2640` MCP origin allowlists (`CRXO-022`), blocks on `allowedTools: ["*"]` and `autoApprove`, structured output & unsafe sink guards (`CRXO-021`), AI tool-call tenant authz (`CRXO-023`), OpenTelemetry/SIEM audit trails (`CRXO-024`), rogue-agent kill switches (`CRXO-025`), secret-free agent configs, and `.agentignore` context isolation.
 3. **Subprocessors & Data Disposal**: Unredacted prompt log checks, vector DB/RAG disclosure (`Pinecone`, `Qdrant`, `Weaviate`, `pgvector`), shadow LLM tracing detection (`LangSmith`, `Langfuse`, `Helicone`), and tenant `ON DELETE CASCADE` / TTL policies.
 4. **Tenant & Route Isolation**: `.gitignore` secret hygiene, PostgreSQL Row Level Security (RLS), cryptographic webhook signature verification, AI endpoint rate/token caps, deterministic lockfiles, and `security.txt` / `ai-trust.json` endpoints.
 
-Inspect the open-source MIT code at https://github.com/robsaric/crxo-cli, install the Agent Skill via `npx skills add robsaric/crxo-cli`, view a live Trust Report at https://crxo.com/trust/caretrics, or sign in at https://console.crxo.com.
+Inspect the open-source MIT code at https://github.com/robsaric/crxo-cli, read the 33-control 2027 Scorecard mapping at https://crxo.com/scorecard-2027, install the Agent Skill via `npx skills add robsaric/crxo-cli`, view a live Trust Report at https://crxo.com/trust/caretrics, or sign in at https://console.crxo.com.
 
 ## License
 

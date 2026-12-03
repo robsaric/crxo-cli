@@ -1,6 +1,6 @@
 ---
 name: crxo
-description: Run local deterministic AI procurement readiness audits (CRXO-001 through CRXO-020), generate CycloneDX 1.7 ai-trust.json manifests and AI-TRUST.md reports, and verify MCP/ZDR guardrails before pull requests.
+description: Run local deterministic AI procurement readiness audits (CRXO-001 through CRXO-025), pre-score the AI Security Scorecard 2027, generate CycloneDX 1.7 ai-trust.json manifests and AI-TRUST.md reports, and verify MCP/ZDR guardrails before pull requests.
 ---
 
 # CRXO AI Procurement & Trust Skill (`/crxo`)
@@ -16,7 +16,7 @@ Use this skill whenever the user invokes `/crxo audit`, `/crxo init`, adds a new
 
 ### `/crxo audit`
 1. Run `npx @crxo/cli audit --json` in the repository root.
-2. Inspect all findings for `CRXO-001` through `CRXO-020`.
+2. Inspect all findings for `CRXO-001` through `CRXO-025` (and optionally run `npx @crxo/cli audit --scorecard-2027` to inspect all 33 AI Security Scorecard 2027 controls).
 3. Prioritize fixing every `blocker` finding immediately:
    - `CRXO-004`: Commercial API only (no consumer proxies or prompt dumps).
    - `CRXO-007`: Pin exact versions on every `npx` or `uvx` MCP server (`CVE-2026-47751`).
@@ -25,6 +25,8 @@ Use this skill whenever the user invokes `/crxo audit`, `/crxo init`, adds a new
    - `CRXO-011`: Ensure `.gitignore` ignores `.env` and `.env.*`.
    - `CRXO-016`: Verify cryptographic signatures (`constructEvent`, Svix, or `timingSafeEqual`) on webhook routes.
    - `CRXO-018`: Commit a deterministic dependency lockfile with HTTPS URLs only.
+   - `CRXO-021`: Validate LLM output schemas and never pipe model text into unsafe HTML, SQL, or shell sinks (`LLM10:2026`).
+   - `CRXO-023`: Enforce session/tenant authz (`userId`, `orgId`, `tenantId`, or RLS) inside AI tool handlers touching records (`ASI03`).
 4. Re-run `npx @crxo/cli audit` until exit code is `0` and `AI-TRUST.md` + `.crxo/ai-trust.json` are fresh.
 
 ### `/crxo init`

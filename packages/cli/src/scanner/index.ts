@@ -16,6 +16,12 @@ import type {
 export { renderAiTrustMarkdown } from './bom';
 export { diffAiTrustManifests, type AiTrustDiffReport, type ManifestFieldChange } from './diff';
 export { toSarifLog, type SarifLog } from './sarif';
+export {
+  buildScorecard2027FromManifest,
+  renderScorecard2027Csv,
+  renderScorecard2027Markdown,
+  renderScorecard2027Terminal,
+} from './scorecard';
 export * from './types';
 
 export interface RunAuditOptions {
@@ -70,5 +76,6 @@ export function runDeterministicAudit(options: RunAuditOptions): AuditRunResult 
     snykSummary,
     promptfooSummary,
     sarifSummary,
+    governance2027: ctx.crxoConfig?.governance2027,
   };
 }

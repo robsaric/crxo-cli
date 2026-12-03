@@ -14,7 +14,7 @@ import type {
   SnykAgentScanSummary,
 } from './types';
 
-export const CLI_VERSION = '0.2.1';
+export const CLI_VERSION = '0.3.0';
 
 export function buildAiTrustManifest(
   ctx: ScannedRepoContext,
@@ -269,7 +269,11 @@ export function renderAiTrustMarkdown(
     }
   }
 
-  lines.push('', '## 20-Rule Deterministic Verification Ledger (CRXO-001 to CRXO-020)', '');
+  lines.push(
+    '',
+    `## ${crxo.findings.length}-Rule Deterministic Verification Ledger (CRXO-001 to CRXO-${String(crxo.findings.length).padStart(3, '0')})`,
+    '',
+  );
   lines.push('| Rule | CSA AI-CAIQ | Status | Summary | Evidence |');
   lines.push('| :--- | :--- | :--- | :--- | :--- |');
   for (const f of crxo.findings) {

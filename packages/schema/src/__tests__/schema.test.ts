@@ -6,6 +6,8 @@ import {
   CSA_AI_CAIQ_V1_1_BASELINE,
   CycloneDxAiBomSchema,
   PreviewCreateRequestSchema,
+  SCORECARD_2027_CATALOG,
+  evaluateScorecard2027,
   toCycloneDxBom,
   buildCaiqBaselineAnswers,
 } from '../index';
@@ -64,7 +66,7 @@ function buildValidManifest() {
         readinessScore: 100,
         blockersCount: 0,
         warningsCount: 0,
-        passedCount: 20,
+        passedCount: findings.length,
         zeroPhiOrPiiLogsVerified: true,
         allLlmProvidersTrainingOptOut: true,
       },
@@ -100,10 +102,38 @@ describe('@crxo/schema', () => {
       expect(CycloneDxAiBomSchema.safeParse(invalid).success).toBe(false);
     },
   );
-  it('contains all 20 CRXO rules with AICM v1.1 I&S-02 alignment', () => {
-    expect(CRXO_RULES_CATALOG).toHaveLength(20);
+  it('contains all 25 CRXO rules with AICM v1.1 and OWASP 2026 alignment', () => {
+    expect(CRXO_RULES_CATALOG).toHaveLength(25);
     const rule16 = CRXO_RULES_CATALOG.find((r) => r.ruleId === 'CRXO-016');
     expect(rule16?.caiqControlId).toBe('I&S-02 (legacy IVS-02)');
+    const rule21 = CRXO_RULES_CATALOG.find((r) => r.ruleId === 'CRXO-021');
+    expect(rule21?.defaultFailSeverity).toBe('blocker');
+    const rule25 = CRXO_RULES_CATALOG.find((r) => r.ruleId === 'CRXO-025');
+    expect(rule25?.caiqControlId).toBe('AIS-12');
+  });
+
+  it('evaluates all 33 AI Security Scorecard 2027 controls without fabricating non-code policy scores', () => {
+    expect(SCORECARD_2027_CATALOG).toHaveLength(33);
+    const manifest = CycloneDxAiBomSchema.parse(buildValidManifest());
+    manifest.crxo.promptfooEvalIngested = true;
+
+    const evaluated = evaluateScorecard2027(manifest);
+    expect(evaluated.rows).toHaveLength(33);
+    expect(evaluated.totals.maxPoints).toBe(66);
+    expect(evaluated.blocks.A.verifiedInCodeCount).toBe(14);
+    expect(evaluated.blocks.A.unscoredCount).toBe(1); // A2 employee SSO/DLP
+    expect(evaluated.blocks.B.unscoredCount).toBe(10); // Zero fabricated corporate HR/MFA claims
+
+    const withDeclared = evaluateScorecard2027(manifest, {
+      A2: { score: 2, evidenceNote: 'Okta SSO + Cloudflare DLP enforced' },
+      B1: { score: 2, evidenceNote: 'YubiKey FIDO2 enforced on admins and finance' },
+      C1: { score: 2, evidenceNote: 'Internal engineering copilot only; zero consumer decisions' },
+    });
+    expect(withDeclared.blocks.A.earnedPoints).toBe(30);
+    expect(withDeclared.blocks.A.unscoredCount).toBe(0);
+    const rowB1 = withDeclared.rows.find((r) => r.id === 'B1');
+    expect(rowB1?.provenance).toBe('DECLARED_POLICY');
+    expect(rowB1?.score).toBe(2);
   });
 
   it('contains 25 CSA AI-CAIQ v1.1 baseline questions with I&S-02 alignment', () => {

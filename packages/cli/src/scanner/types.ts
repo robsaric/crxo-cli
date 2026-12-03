@@ -30,6 +30,18 @@ export interface CrxoProjectConfig {
     zeroDataRetentionVerified?: boolean;
     trainingOptOutVerified?: boolean;
   }>;
+  mcpAllowlist?: string[];
+  agentKillSwitch?: {
+    flagOrEnv: string;
+    playbookPath?: string;
+  };
+  governance2027?: Record<
+    string,
+    {
+      score: 0 | 1 | 2;
+      evidenceNote: string;
+    }
+  >;
 }
 
 export interface RepoTextFile {
@@ -104,4 +116,5 @@ export interface AuditRunResult {
   snykSummary?: SnykAgentScanSummary;
   promptfooSummary?: PromptfooEvalSummary;
   sarifSummary?: ExternalSarifSummary;
+  governance2027?: CrxoProjectConfig['governance2027'];
 }

@@ -1,7 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { commitEvidenceLabel, toCycloneDxBom, type AiTrustManifest } from '@crxo/schema';
-import { renderAiTrustMarkdown, runDeterministicAudit, toSarifLog } from '../scanner';
+import {
+  buildScorecard2027FromManifest,
+  renderAiTrustMarkdown,
+  renderScorecard2027Csv,
+  renderScorecard2027Markdown,
+  renderScorecard2027Terminal,
+  runDeterministicAudit,
+  toSarifLog,
+} from '../scanner';
 import { CLI_VERSION } from '../scanner/bom';
 
 export interface AuditCommandOptions {
@@ -10,6 +18,8 @@ export interface AuditCommandOptions {
   json: boolean;
   sarif?: boolean;
   sarifOutPath?: string;
+  scorecard2027?: boolean;
+  scorecardOutPath?: string;
   withSnykPath?: string;
   withPromptfooPath?: string;
   withSarifPath?: string;
@@ -66,6 +76,47 @@ export function executeAuditCommand(options: AuditCommandOptions): number {
     writtenSarifRel = path.relative(options.cwd, targetSarifPath).replace(/\\/g, '/');
   }
 
+  let writtenScorecardRels: string[] = [];
+  const wantsScorecard = Boolean(options.scorecard2027 || options.scorecardOutPath);
+  const scorecardEval = wantsScorecard
+    ? buildScorecard2027FromManifest(result.manifest, result.governance2027)
+    : undefined;
+
+  if (scorecardEval) {
+    if (options.scorecardOutPath) {
+      const targetPath = path.resolve(options.cwd, options.scorecardOutPath);
+      fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+      const ext = path.extname(targetPath).toLowerCase();
+      const payload =
+        ext === '.csv'
+          ? renderScorecard2027Csv(scorecardEval)
+          : ext === '.json'
+            ? JSON.stringify(scorecardEval, null, 2) + '\n'
+            : renderScorecard2027Markdown(scorecardEval, result.manifest);
+      fs.writeFileSync(targetPath, payload, 'utf8');
+      writtenScorecardRels.push(path.relative(options.cwd, targetPath).replace(/\\/g, '/'));
+    } else if (options.scorecard2027 && options.writeOutputs) {
+      fs.mkdirSync(crxoDir, { recursive: true });
+      const mdOut = path.join(crxoDir, 'scorecard-2027.md');
+      const csvOut = path.join(crxoDir, 'scorecard-2027.csv');
+      fs.writeFileSync(mdOut, renderScorecard2027Markdown(scorecardEval, result.manifest), 'utf8');
+      fs.writeFileSync(csvOut, renderScorecard2027Csv(scorecardEval), 'utf8');
+      writtenScorecardRels.push('.crxo/scorecard-2027.md', '.crxo/scorecard-2027.csv');
+    }
+  }
+
+  if (options.scorecard2027 && scorecardEval) {
+    if (options.json) {
+      process.stdout.write(JSON.stringify(scorecardEval, null, 2) + '\n');
+    } else {
+      process.stdout.write(renderScorecard2027Terminal(scorecardEval, result.manifest));
+      if (writtenScorecardRels.length > 0) {
+        process.stdout.write(`Scorecard artifacts written: ${writtenScorecardRels.join(', ')}\n\n`);
+      }
+    }
+    return result.manifest.crxo.postureSummary.blockersCount > 0 ? 1 : 0;
+  }
+
   if (options.sarif && sarifJson) {
     process.stdout.write(sarifJson);
     return result.manifest.crxo.postureSummary.blockersCount > 0 ? 1 : 0;
@@ -96,7 +147,7 @@ export function executeAuditCommand(options: AuditCommandOptions): number {
 
   lines.push(
     '----------------------------------------------------------------------------------------------------',
-    `Score: ${crxo.postureSummary.readinessScore}/100 | Passed: ${crxo.postureSummary.passedCount}/20 | Warnings: ${crxo.postureSummary.warningsCount} | Blockers: ${crxo.postureSummary.blockersCount}`,
+    `Score: ${crxo.postureSummary.readinessScore}/100 | Passed: ${crxo.postureSummary.passedCount}/${crxo.findings.length} | Warnings: ${crxo.postureSummary.warningsCount} | Blockers: ${crxo.postureSummary.blockersCount}`,
     `Subprocessors: ${crxo.subprocessors.length} | MCP Servers: ${crxo.mcpServers.length} | CSA AI-CAIQ v1.1 Answers: ${crxo.caiqBaselineAnswers.length}`,
   );
 
@@ -125,6 +176,9 @@ export function executeAuditCommand(options: AuditCommandOptions): number {
   if (writtenSarifRel) {
     writtenArtifacts.push(writtenSarifRel);
   }
+  if (writtenScorecardRels.length > 0) {
+    writtenArtifacts.push(...writtenScorecardRels);
+  }
   if (writtenArtifacts.length > 0) {
     lines.push(`Artifacts written: ${writtenArtifacts.join(', ')}`);
   }
@@ -144,7 +198,10 @@ export function executeAuditCommand(options: AuditCommandOptions): number {
       `Verdict: SOLID BASELINE - ${crxo.postureSummary.warningsCount} warning(s) to tighten (0 blockers)`,
     );
   } else {
-    lines.push('', 'Verdict: ENTERPRISE-READY BASELINE (20/20 checks passed, 0 blockers)');
+    lines.push(
+      '',
+      `Verdict: ENTERPRISE-READY BASELINE (${crxo.findings.length}/${crxo.findings.length} checks passed, 0 blockers)`,
+    );
   }
 
   if (nonPassing.length > 0) {

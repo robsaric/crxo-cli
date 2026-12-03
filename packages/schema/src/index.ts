@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 export * from './rules-catalog';
 export * from './caiq-baseline';
+export * from './scorecard-2027';
 
 const SafeRelativePathSchema = z
   .string()

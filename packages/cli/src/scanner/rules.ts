@@ -1205,6 +1205,303 @@ export function runAllCrxoRules(ctx: ScannedRepoContext): RuleExecutionOutput {
     remediation: crxo020Passed ? undefined : CRXO_RULES_BY_ID['CRXO-020'].remediation,
   });
 
+  // --- CRXO-021: Model Output Schema Validation & Unsafe Sink Guard (LLM10:2026) ---
+  const unsafeOutputSinkEvidence: string[] = [];
+  const structuredOutputEvidence: string[] = [];
+  const unsafeJsSinkRegex =
+    /(?:dangerouslySetInnerHTML\s*=\s*\{\s*\{\s*__html\s*:\s*[^}\n]*\b(?:completion|llmOutput|modelOutput|aiResponse|assistantMessage|generatedHtml)\b|\b(?:eval|exec|execSync|spawnSync)\s*\(\s*[^)\n]*\b(?:completion|llmOutput|modelOutput|aiResponse|toolArgs|generatedCode)\b|new\s+Function\s*\(\s*[^)\n]*\b(?:completion|llmOutput|modelOutput|aiResponse|generatedCode)\b)/g;
+  const unsafePySinkRegex =
+    /\b(?:eval|exec|os\.system|subprocess\.(?:Popen|run|call))\s*\(\s*[^)\n]*\b(?:completion|llm_output|model_output|ai_response|generated_code)\b/g;
+  const structuredSchemaRegex =
+    /\b(?:generateObject|streamObject|Output\.object|zodResponseFormat|response_format|PydanticOutputParser|with_structured_output)\b/;
+
+  for (const file of ctx.sourceFiles) {
+    if (isExcludedSourceForRuntimeHeuristics(file.relPath)) continue;
+    if (structuredSchemaRegex.test(file.content)) {
+      structuredOutputEvidence.push(file.relPath);
+    }
+    const sinkPattern = file.relPath.endsWith('.py') ? unsafePySinkRegex : unsafeJsSinkRegex;
+    sinkPattern.lastIndex = 0;
+    let sm: RegExpExecArray | null;
+    while ((sm = sinkPattern.exec(file.content)) !== null) {
+      unsafeOutputSinkEvidence.push(`${file.relPath}:${findLineNumber(file.content, sm.index)}`);
+    }
+  }
+
+  const crxo021Passed = unsafeOutputSinkEvidence.length === 0;
+  findings.push({
+    ruleId: 'CRXO-021',
+    title: CRXO_RULES_BY_ID['CRXO-021'].title,
+    caiqControlId: CRXO_RULES_BY_ID['CRXO-021'].caiqControlId,
+    severity: crxo021Passed ? 'pass' : 'blocker',
+    passed: crxo021Passed,
+    evidenceFiles: dedupe(
+      crxo021Passed
+        ? structuredOutputEvidence.length > 0
+          ? structuredOutputEvidence
+          : ctx.packageJsonFiles.map((p) => p.relPath)
+        : unsafeOutputSinkEvidence,
+    ),
+    summary: crxo021Passed
+      ? structuredOutputEvidence.length > 0
+        ? `Structured model output validation verified (${structuredOutputEvidence.length} file(s)); zero raw LLM-to-eval/XSS sinks found.`
+        : 'Zero raw LLM output flows into dangerouslySetInnerHTML, eval(), or shell execution sinks detected.'
+      : `BLOCKER: Raw model output passed into unsafe execution or HTML sink (${unsafeOutputSinkEvidence.length} location(s), OWASP LLM10:2026).`,
+    remediation: crxo021Passed ? undefined : CRXO_RULES_BY_ID['CRXO-021'].remediation,
+  });
+
+  // --- CRXO-022: Remote MCP Endpoint Domain Allowlist (SEP-2640) ---
+  const allowedMcpOrigins = new Set(
+    (ctx.crxoConfig?.mcpAllowlist ?? []).map((entry) => entry.trim().toLowerCase().replace(/\/+$/, '')),
+  );
+  const remoteMcpServers = mcpServers.filter(
+    (s) => s.transport === 'sse' || s.transport === 'streamable-http',
+  );
+  const unallowlistedRemoteMcp: string[] = [];
+  const allowlistedRemoteMcp: string[] = [];
+
+  for (const srv of remoteMcpServers) {
+    const originLower = srv.commandOrUrl.toLowerCase().replace(/\/+$/, '');
+    const isLocalhost =
+      originLower.startsWith('http://localhost') || originLower.startsWith('http://127.0.0.1');
+    let hostname = '';
+    try {
+      hostname = new URL(originLower).hostname.toLowerCase();
+    } catch {
+      hostname = '';
+    }
+    const isAllowed =
+      isLocalhost ||
+      allowedMcpOrigins.has(originLower) ||
+      (hostname.length > 0 && allowedMcpOrigins.has(hostname));
+    if (isAllowed) {
+      allowlistedRemoteMcp.push(`${srv.configFile} (server: ${srv.serverName})`);
+    } else {
+      unallowlistedRemoteMcp.push(`${srv.configFile} (server: ${srv.serverName})`);
+    }
+  }
+
+  const crxo022Passed = unallowlistedRemoteMcp.length === 0;
+  findings.push({
+    ruleId: 'CRXO-022',
+    title: CRXO_RULES_BY_ID['CRXO-022'].title,
+    caiqControlId: CRXO_RULES_BY_ID['CRXO-022'].caiqControlId,
+    severity: crxo022Passed ? 'pass' : 'warning',
+    passed: crxo022Passed,
+    evidenceFiles: dedupe(
+      crxo022Passed
+        ? allowlistedRemoteMcp.length > 0
+          ? allowlistedRemoteMcp
+          : mcpInventoryEvidence
+        : unallowlistedRemoteMcp,
+    ),
+    summary: crxo022Passed
+      ? remoteMcpServers.length > 0
+        ? `All ${remoteMcpServers.length} remote HTTP/SSE MCP endpoint(s) match crxo.config.json mcpAllowlist.`
+        : 'Zero unallowlisted remote HTTP/SSE MCP endpoints detected (SEP-2640 mitigated).'
+      : `Found ${unallowlistedRemoteMcp.length} remote HTTP/SSE MCP endpoint(s) not listed in crxo.config.json mcpAllowlist.`,
+    remediation: crxo022Passed ? undefined : CRXO_RULES_BY_ID['CRXO-022'].remediation,
+  });
+
+  // --- CRXO-023: AI Tool-Call Tenant & Session Authorization Gate (ASI03) ---
+  const unauthedToolDbEvidence: string[] = [];
+  const authedToolEvidence: string[] = [];
+  let hasRuntimeAgentTools = false;
+
+  function extractCallBlock(source: string, startIdx: number, maxLen = 1400): string {
+    const openParen = source.indexOf('(', startIdx);
+    if (openParen === -1 || openParen - startIdx > 40) {
+      return source.slice(startIdx, startIdx + maxLen);
+    }
+    let depth = 0;
+    const limit = Math.min(source.length, openParen + maxLen);
+    for (let i = openParen; i < limit; i += 1) {
+      const ch = source[i];
+      if (ch === '(') depth += 1;
+      else if (ch === ')') {
+        depth -= 1;
+        if (depth === 0) return source.slice(startIdx, i + 1);
+      }
+    }
+    return source.slice(startIdx, limit);
+  }
+
+  const jsToolStartRegex = /\b(?:tool|DynamicStructuredTool|server\.tool)\s*\(/g;
+  const pyToolBlockRegex =
+    /@(?:tool|function_tool|mcp\.tool)\b[\s\S]{0,900}?(?=\r?\n@|\r?\ndef\s|\r?\nasync\s+def\s|$)/g;
+  const dbAccessInToolRegex =
+    /\b(?:supabase\s*\.\s*from|prisma\s*\.\s*[a-zA-Z0-9_]+|db\s*\.\s*(?:query|select|execute|collection)|sql`|cursor\.execute|session\.execute)\b/;
+  const authContextRegex =
+    /\b(?:userId|user_id|orgId|org_id|tenantId|tenant_id|organizationId|organization_id|accountId|session|getUser|requireUser|auth\s*\(|current_user|ctx\.user)\b/;
+
+  for (const file of ctx.sourceFiles) {
+    if (isExcludedSourceForRuntimeHeuristics(file.relPath)) continue;
+    if (file.relPath.endsWith('.py')) {
+      pyToolBlockRegex.lastIndex = 0;
+      let pm: RegExpExecArray | null;
+      while ((pm = pyToolBlockRegex.exec(file.content)) !== null) {
+        hasRuntimeAgentTools = true;
+        const snippet = pm[0];
+        if (dbAccessInToolRegex.test(snippet)) {
+          if (authContextRegex.test(snippet)) {
+            authedToolEvidence.push(`${file.relPath}:${findLineNumber(file.content, pm.index)}`);
+          } else {
+            unauthedToolDbEvidence.push(`${file.relPath}:${findLineNumber(file.content, pm.index)}`);
+          }
+        } else {
+          authedToolEvidence.push(file.relPath);
+        }
+      }
+    } else {
+      jsToolStartRegex.lastIndex = 0;
+      let tm: RegExpExecArray | null;
+      while ((tm = jsToolStartRegex.exec(file.content)) !== null) {
+        const snippet = extractCallBlock(file.content, tm.index);
+        if (!/\bexecute\s*:|async\s*\(/.test(snippet)) continue;
+        hasRuntimeAgentTools = true;
+        if (dbAccessInToolRegex.test(snippet)) {
+          if (authContextRegex.test(snippet)) {
+            authedToolEvidence.push(`${file.relPath}:${findLineNumber(file.content, tm.index)}`);
+          } else {
+            unauthedToolDbEvidence.push(`${file.relPath}:${findLineNumber(file.content, tm.index)}`);
+          }
+        } else {
+          authedToolEvidence.push(file.relPath);
+        }
+      }
+    }
+  }
+
+  const crxo023Passed = unauthedToolDbEvidence.length === 0;
+  findings.push({
+    ruleId: 'CRXO-023',
+    title: CRXO_RULES_BY_ID['CRXO-023'].title,
+    caiqControlId: CRXO_RULES_BY_ID['CRXO-023'].caiqControlId,
+    severity: crxo023Passed ? 'pass' : 'blocker',
+    passed: crxo023Passed,
+    evidenceFiles: dedupe(crxo023Passed ? authedToolEvidence : unauthedToolDbEvidence),
+    summary: crxo023Passed
+      ? authedToolEvidence.length > 0
+        ? `Session/tenant authorization verified across ${authedToolEvidence.length} AI tool handler citation(s).`
+        : 'Zero unauthenticated database queries inside AI tool handlers detected (ASI03 mitigated).'
+      : `BLOCKER: ${unauthedToolDbEvidence.length} AI tool handler(s) query database records without caller session or tenant authorization (OWASP ASI03).`,
+    remediation: crxo023Passed ? undefined : CRXO_RULES_BY_ID['CRXO-023'].remediation,
+  });
+
+  // Determine whether repository runs runtime agent tools or production (non-IDE) MCP servers
+  const prodMcpServers = mcpServers.filter((s) => {
+    const lowerCfg = s.configFile.toLowerCase();
+    return !(
+      lowerCfg === '.mcp.json' ||
+      lowerCfg.endsWith('/.mcp.json') ||
+      lowerCfg.startsWith('.claude/') ||
+      lowerCfg.startsWith('.cursor/') ||
+      lowerCfg.startsWith('.vscode/') ||
+      lowerCfg.startsWith('.zed/') ||
+      lowerCfg.startsWith('.agents/') ||
+      lowerCfg.startsWith('.codex/') ||
+      lowerCfg.endsWith('claude_desktop_config.json')
+    );
+  });
+  const runsAutonomousTools = hasRuntimeAgentTools || prodMcpServers.length > 0;
+
+  // --- CRXO-024: Agent Action & Tool-Call Telemetry (SIEM / OpenTelemetry) ---
+  const telemetryEvidence: string[] = [];
+  for (const telPkg of [
+    '@vercel/otel',
+    '@opentelemetry/api',
+    '@opentelemetry/sdk-node',
+    '@vercel/functions',
+    '@sentry/nextjs',
+    '@sentry/node',
+    'pino',
+    'winston',
+    'opentelemetry-api',
+    'opentelemetry-sdk',
+    'structlog',
+    'loguru',
+    'tracing',
+    'tracing-opentelemetry',
+  ]) {
+    const foundTel = deps.get(telPkg);
+    if (foundTel) {
+      telemetryEvidence.push(`${foundTel.file} (${telPkg})`);
+    }
+  }
+  for (const obs of shadowTracingFound) {
+    if (obs.disclosed) {
+      telemetryEvidence.push(obs.evidence);
+    }
+  }
+  const telemetrySourceRegex =
+    /\b(?:registerOTel|startActiveSpan|auditLog|audit_log|securityEvent|metric\s*\(\s*['"`])/g;
+  for (const file of ctx.sourceFiles) {
+    if (isExcludedSourceForRuntimeHeuristics(file.relPath)) continue;
+    if (telemetrySourceRegex.test(file.content)) {
+      telemetryEvidence.push(file.relPath);
+    }
+  }
+
+  const crxo024Passed = !runsAutonomousTools || telemetryEvidence.length > 0;
+  findings.push({
+    ruleId: 'CRXO-024',
+    title: CRXO_RULES_BY_ID['CRXO-024'].title,
+    caiqControlId: CRXO_RULES_BY_ID['CRXO-024'].caiqControlId,
+    severity: crxo024Passed ? 'pass' : 'warning',
+    passed: crxo024Passed,
+    evidenceFiles: dedupe(telemetryEvidence),
+    summary: crxo024Passed
+      ? telemetryEvidence.length > 0
+        ? `Structured telemetry / OpenTelemetry audit trail verified (${telemetryEvidence.slice(0, 3).join(', ')}).`
+        : 'No unmonitored runtime agent tool handlers or production MCP servers detected.'
+      : 'Runtime AI tool handlers or production MCP servers detected without OpenTelemetry or structured audit logging (NIST MANAGE 4.1).',
+    remediation: crxo024Passed ? undefined : CRXO_RULES_BY_ID['CRXO-024'].remediation,
+  });
+
+  // --- CRXO-025: Rogue-Agent Kill Switch & Runtime Circuit Breaker (ASI10) ---
+  const killSwitchEvidence: string[] = [];
+  if (ctx.crxoConfig?.agentKillSwitch?.flagOrEnv) {
+    killSwitchEvidence.push(`crxo.config.json (${ctx.crxoConfig.agentKillSwitch.flagOrEnv})`);
+  }
+  for (const flagPkg of [
+    'flags',
+    '@flags-sdk/vercel',
+    '@vercel/flags-core',
+    'launchdarkly-node-server-sdk',
+    '@statsig/node-ai',
+    '@growthbook/growthbook',
+    'unleash-client',
+  ]) {
+    const foundFlag = deps.get(flagPkg);
+    if (foundFlag) {
+      killSwitchEvidence.push(`${foundFlag.file} (${flagPkg})`);
+    }
+  }
+  const killSwitchRegex =
+    /\b(?:AI_KILL_SWITCH|AGENT_KILL_SWITCH|DISABLE_AI_AGENTS|AI_AGENTS_ENABLED|AGENT_ENABLED|MCP_ENABLED|ENABLE_AI_TOOLS|agentKillSwitch|isAgentEnabled)\b/;
+  for (const file of [...ctx.envExampleFiles, ...ctx.sourceFiles]) {
+    if (isExcludedSourceForRuntimeHeuristics(file.relPath)) continue;
+    if (killSwitchRegex.test(file.content)) {
+      killSwitchEvidence.push(file.relPath);
+    }
+  }
+
+  const crxo025Passed = !runsAutonomousTools || killSwitchEvidence.length > 0;
+  findings.push({
+    ruleId: 'CRXO-025',
+    title: CRXO_RULES_BY_ID['CRXO-025'].title,
+    caiqControlId: CRXO_RULES_BY_ID['CRXO-025'].caiqControlId,
+    severity: crxo025Passed ? 'pass' : 'warning',
+    passed: crxo025Passed,
+    evidenceFiles: dedupe(killSwitchEvidence),
+    summary: crxo025Passed
+      ? killSwitchEvidence.length > 0
+        ? `Runtime agent kill switch / feature-flag circuit breaker verified (${killSwitchEvidence.slice(0, 3).join(', ')}).`
+        : 'No autonomous runtime agent tool loops lacking a kill switch detected.'
+      : 'Runtime AI tool handlers or production MCP servers detected without a feature-flag or env kill switch (OWASP ASI10).',
+    remediation: crxo025Passed ? undefined : CRXO_RULES_BY_ID['CRXO-025'].remediation,
+  });
+
   return {
     findings,
     subprocessors: Array.from(subprocessorMap.values()),

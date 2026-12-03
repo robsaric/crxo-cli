@@ -1,6 +1,6 @@
 {
   "name": "@crxo/cli",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "license": "MIT",
   "description": "Local deterministic AI procurement readiness scanner, MCP guardrail verifier, SARIF 2.1.0 exporter, and OWASP CycloneDX 1.7 AI-BOM generator.",
   "homepage": "https://crxo.com/cli",

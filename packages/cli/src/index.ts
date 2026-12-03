@@ -21,7 +21,7 @@ function printHelp(): void {
       `@crxo/cli v${CLI_VERSION} - Code-Verified Enterprise AI Procurement & CycloneDX 1.7 AI-BOM CLI`,
       '',
       'Usage:',
-      '  npx @crxo/cli audit [--json] [--sarif] [--sarif-out <path>] [--commit <full-sha|HEAD>] [--with-sarif <path>] [--with-snyk <path>] [--with-promptfoo <path>] [--cwd <dir>] [--no-write] [--telemetry]',
+      '  npx @crxo/cli audit [--json] [--sarif] [--sarif-out <path>] [--scorecard-2027] [--scorecard-out <path>] [--commit <full-sha|HEAD>] [--with-sarif <path>] [--with-snyk <path>] [--with-promptfoo <path>] [--cwd <dir>] [--no-write] [--telemetry]',
       '  npx @crxo/cli init [--ci] [--force] [--json] [--cwd <dir>]',
       '  npx @crxo/cli diff [--base <git-ref-or-file>] [--target <file>] [--with-sarif <path>] [--json] [--fail-on-drift]',
       '  crxo receipt issue --cwd <repo> --commit <full-sha> --repo <host/owner/repo> --org <supplier> --id <id> --out <new-dir>',
@@ -31,7 +31,7 @@ function printHelp(): void {
       '  npx @crxo/cli publish --token <CRXO_CI_TOKEN> [--slug <slug>] [--with-sarif <path>] [--with-promptfoo <path>] [--api-url <url>]',
       '',
       'Commands:',
-      '  audit (check)  Run 20 deterministic local AI procurement checks (<5s, zero source upload)',
+      '  audit (check)  Run 25 deterministic local AI procurement checks (<5s, zero source upload)',
       '  init           Scaffold .agentignore, crxo.config.json, and optional GitHub Actions SARIF CI (--ci)',
       '  diff           Compare current repo against baseline ai-trust.json to flag changed buyer claims',
       '  preview        POST sanitized ai-trust.json to generate an unlisted 48h Trust Passport',
@@ -68,6 +68,7 @@ async function main(): Promise<void> {
   const withPromptfooPath = getFlagValue(args, '--with-promptfoo');
   const withSarifPath = getFlagValue(args, '--with-sarif');
   const sarifOutPath = getFlagValue(args, '--sarif-out');
+  const scorecardOutPath = getFlagValue(args, '--scorecard-out');
   const apiBaseUrl = getFlagValue(args, '--api-url') ?? DEFAULT_API_BASE;
 
   if (command === 'receipt') {
@@ -102,6 +103,8 @@ async function main(): Promise<void> {
       json: args.includes('--json'),
       sarif: args.includes('--sarif'),
       sarifOutPath,
+      scorecard2027: args.includes('--scorecard-2027'),
+      scorecardOutPath,
       withSnykPath,
       withPromptfooPath,
       withSarifPath,
