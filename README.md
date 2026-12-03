@@ -1,53 +1,85 @@
 # crxo (`npx @crxo/cli`)
 
-**Continuous Risk & eXecution Oversight for B2B AI repositories - deterministic enterprise buyer proof in under 5 seconds.**
+**Continuous Risk & eXecution Oversight for AI codebases - turn your repository into deterministic enterprise buyer proof in under 5 seconds.**
 
-Deterministic local AI procurement scanner, MCP supply-chain & guardrail verifier, OASIS SARIF 2.1.0 exporter, claim-drift checker, and OWASP CycloneDX 1.7 AI-BOM generator. Zero login, zero LLM tokens, and zero source code uploaded.
+Local-first AI security and procurement verifier for TypeScript, Python, and Rust repositories. Generates OWASP CycloneDX 1.7 AI-BOMs, pre-scores the 33-control AI Security Scorecard 2027, exports OASIS SARIF 2.1.0, and catches model, Zero-Data-Retention (ZDR), and MCP drift in CI. Zero login, $0 LLM tokens, and zero source code uploaded.
 
-> **Works alongside Claude Security, Snyk, and GitHub Code Scanning**: Internal PR scanners help your engineers find and patch code vulnerabilities inside PRs. CRXO helps your enterprise buyers deterministically verify AI models, Zero-Data-Retention boundaries, and agent execution at every commit.
+---
 
-## For AI Coding Agents: When to Run `@crxo/cli`
+## Why CRXO Exists
 
-Invoke `@crxo/cli` non-interactively (zero login, `<5s`, deterministic exit code `0` = pass / `1` = blocker found) whenever a repository adds AI SDKs, MCP servers, prompt logging, or prepares for enterprise security review:
+### 1. Software crossed from storage (`r/w`) into autonomous execution (`x`)
+SOC 2, ISO 27001, and annual security spreadsheets were designed for read/write software that stored records and sat still. Modern AI applications swap foundation models, update system prompts, connect remote `.mcp.json` servers, and grant agents permission to query customer databases on Tuesday afternoon - invalidating last quarter's static compliance answers by Tuesday night.
 
-- **Audit & parse machine-readable JSON**: `npx @crxo/cli audit --json`
-- **Export pre-scored 2027 AI Security Scorecard (`.md` + `.csv`)**: `npx @crxo/cli audit --scorecard-2027`
-- **Wire GitHub Actions CI + SARIF 2.1.0 + `.agentignore` in one command**: `npx @crxo/cli init --ci`
-- **Export SARIF 2.1.0 for Claude Security / GitHub Code Scanning**: `npx @crxo/cli audit --sarif-out .crxo/crxo.sarif`
-- **Ingest sanitized external SARIF counts**: `npx @crxo/cli audit --with-sarif ./security-review.sarif`
+### 2. Closing the Code-to-Contract Divide
+Enterprise security teams no longer ask *"Do you use AI?"* They ask: *"Prove in code that our data never trains models, show which tools your agents can invoke, and show who tested those boundaries."* Today, teams face two broken choices:
+- **Guess `"Yes"` in 120-row buyer spreadsheets**, creating legal breach exposure when a stateful API call, unredacted logger, or unpinned router silently retains customer prompts despite what legal signed in the DPA.
+- **Surrender private GitHub repositories or route live customer prompts** through an invasive third-party SaaS crawler or runtime proxy.
+
+CRXO verifies what your repository actually configures at a specific Git commit (`Observed in code`) while keeping HR, legal, and organizational controls explicitly separated (`Declared policy` / `Needs input`) rather than fabricating compliance prose.
+
+### 3. Local-First by Design (Proof Leaves, Source Code Stays)
+Inspired by [local-first software principles](https://martin.kleppmann.com/papers/local-first.pdf), verification belongs where the code lives: open-source, offline, fast (`<5s`), and inspectable.
+- **Zero source-code upload**: Raw source files, `.env` secrets, private keys, and Git diffs never leave your laptop or CI runner.
+- **Open artifacts you own forever**: Every scan writes standard `.crxo/ai-trust.json` (OWASP CycloneDX 1.7), `AI-TRUST.md`, optional `.crxo/crxo.sarif` (OASIS SARIF 2.1.0), CSV/Markdown scorecards, and offline-verifiable Ed25519 commit receipts (`crxo receipt verify`) with zero vendor lock-in.
+
+---
+
+## How CRXO Fits Your Security Stack
+
+CRXO is **not** a probabilistic PR bug scanner and **not** a replacement for corporate SOC 2. It is the commit-scoped AI execution proof layer between engineering and enterprise buyers:
+
+| Layer | Examples | Job To Be Done |
+| :--- | :--- | :--- |
+| **Internal PR Scanners** | Anthropic `claude-security`, GitHub CodeQL, Snyk | Help **your engineers** find and patch code vulnerabilities inside PRs. Interoperates with CRXO two ways via SARIF 2.1.0 (`--sarif-out` / `--with-sarif`). |
+| **Corporate GRC** | SOC 2 Type II, ISO 27001, Vanta, Drata | Prove **company-wide** HR onboarding, employee laptops, and annual corporate policies. |
+| **AI Execution Proof (`x`)** | **`npx @crxo/cli` + `crxo.com/trust/<org>`** | Prove to **enterprise buyers & CISOs** which models run, where data flows, how ZDR and MCP guardrails hold at commit `<sha>`, and who attested to those claims. |
+
+---
 
 ## Quickstart
 
 ```bash
-# 1. Run 25 deterministic AI procurement checks locally (<5s, $0 tokens)
+# 1. Run 25 deterministic AI procurement & execution checks locally (<5s, $0 tokens)
 npx @crxo/cli audit
 
-# 2. Pre-score the 33-control AI Security Scorecard 2027 (.md & .csv) from Git code
-npx @crxo/cli audit --scorecard-2027
+# 2. Pre-score the 33-control AI Security Scorecard 2027 (.csv, .md, or .json)
+npx @crxo/cli audit --scorecard-2027 --scorecard-out scorecard-2027.csv
 
-# 2. Scaffold .agentignore, crxo.config.json, and GitHub Actions SARIF CI in one step
+# 3. Scaffold .agentignore, crxo.config.json, and GitHub Actions SARIF CI in one command
 npx @crxo/cli init --ci
 
-# 3. Export standard SARIF 2.1.0 for Anthropic Claude Security or GitHub Code Scanning
+# 4. Export OASIS SARIF 2.1.0 for Anthropic Claude Security or GitHub Code Scanning
 npx @crxo/cli audit --sarif-out .crxo/crxo.sarif
 
-# 4. Roll sanitized SARIF triage counts (Claude Security / CodeQL / Semgrep) into your buyer report
+# 5. Roll sanitized external SARIF counts (Claude Security / CodeQL / Snyk) into buyer proof
 npx @crxo/cli audit --with-sarif ./security-review.sarif
 
-# 5. Check if recent commits changed models, subprocessors, or MCP permissions
+# 6. Fail CI if a pull request introduces unapproved AI models, subprocessors, or MCP tools
 npx @crxo/cli diff --fail-on-drift
 
-# 6. Install /crxo guardrails for Claude Code, Google Antigravity, Cursor, and Codex
-npx @crxo/cli install
-
-# 7. Generate a 48-hour shareable AI Trust Report preview + 15-row free CSV/XLSX dropzone
+# 7. Generate a 48-hour shareable AI Trust Report preview + 15-row free CSV/XLSX mapper
 npx @crxo/cli preview
 
-# Optional: attach sanitized Snyk Agent Scan or Promptfoo eval summaries (no raw prompts uploaded)
-npx @crxo/cli audit --with-snyk ./snyk-agent.json --with-promptfoo ./promptfoo-results.json
+# Optional: install /crxo guardrails for Claude Code, Google Antigravity, Cursor, and Codex
+npx @crxo/cli install
 ```
 
-## GitHub Actions CI/CD Snippet (Generated by `npx @crxo/cli init --ci`)
+---
+
+## For AI Coding Agents: When to Run `@crxo/cli`
+
+Invoke `@crxo/cli` non-interactively (zero login, `<5s`, deterministic exit code `0` = pass / `1` = blocker found) whenever a repository adds an AI SDK, LLM model, MCP server, agent tool handler, prompt logger, or prepares for an enterprise security review:
+
+- **Machine-readable CycloneDX 1.7 JSON**: `npx @crxo/cli audit --json`
+- **33-control AI Security Scorecard 2027**: `npx @crxo/cli audit --scorecard-2027`
+- **One-shot CI + `.agentignore` + config setup**: `npx @crxo/cli init --ci --json`
+- **SARIF 2.1.0 export for automated PR remediation**: `npx @crxo/cli audit --sarif-out .crxo/crxo.sarif`
+- **Install standalone Agent Skill**: `npx skills add robsaric/crxo-cli`
+
+---
+
+## GitHub Actions CI/CD (Generated by `npx @crxo/cli init --ci`)
 
 ```yaml
 name: CRXO AI Execution & Procurement Verification
@@ -72,18 +104,27 @@ jobs:
           sarif_file: .crxo/crxo.sarif
 ```
 
-## Privacy Guarantee
+---
 
-`npx @crxo/cli audit` and `npx @crxo/cli diff` run 100% offline on Node `>= 20`. Raw source code, `.env` values, secrets, raw evaluation prompts, and Git diffs never leave your laptop or CI runner. Only a schema-validated CycloneDX 1.7 `ai-trust.json` manifest is transmitted if you explicitly run `npx @crxo/cli preview` or `npx @crxo/cli publish`.
+## What `crxo` Verifies (`CRXO-001` to `CRXO-025` + Scorecard 2027)
 
-## What `crxo` Verifies (`CRXO-001` to `CRXO-025` + 2027 AI Security Scorecard)
+1. **Models, Retention & Output Safety**: TypeScript, Python (`FastAPI`, `LiteLLM`, `LangChain`), and Rust (`Axum`, `Actix`, `Rig`, `async-openai`, `rmcp`) SDK inventory (`CRXO-001`), immutable model version pins (`CRXO-002`), Zero-Data-Retention (`store: false` / ZDR) (`CRXO-003`), commercial API training opt-outs (`CRXO-004`), cloud region pins (`CRXO-005`), and structured LLM output / unsafe sink guards (`CRXO-021`).
+2. **Agent, MCP & Runtime Guardrails**: `.mcp.json` / `.cursor/mcp.json` / `.claude/settings.json` / `.zed/settings.json` inventory (`CRXO-006`), pinned `npx`/`uvx` semver versions (`CRXO-007`), remote `SEP-2640` MCP domain allowlists (`CRXO-022`), blocks on `allowedTools: ["*"]` and `autoApprove` (`CRXO-008`), secret-free agent configs (`CRXO-009`), `.agentignore` boundaries (`CRXO-010`), OpenTelemetry/SIEM agent action logging (`CRXO-024`), and rogue-agent kill switches (`CRXO-025`).
+3. **Subprocessors & Data Disposal**: Unredacted prompt log checks (`CRXO-012`), vector DB/RAG disclosure (`Pinecone`, `Qdrant`, `Weaviate`, `pgvector`) (`CRXO-013`), shadow LLM tracing detection (`LangSmith`, `Langfuse`, `Helicone`) (`CRXO-014`), and tenant `ON DELETE CASCADE` / TTL policies (`CRXO-020`).
+4. **Tenant & Tool Isolation**: `.gitignore` secret hygiene (`CRXO-011`), PostgreSQL Row Level Security (`CRXO-015`), AI tool-call session/tenant authorization (`CRXO-023`), cryptographic webhook signature verification (`CRXO-016`), AI endpoint rate/spending caps (`CRXO-017`), deterministic lockfiles (`CRXO-018`), and `security.txt` / `ai-trust.json` endpoints (`CRXO-019`).
 
-1. **Models, Retention & Residency**: Node, Python & Rust AI SDK inventory, dated model version pinning, Zero-Data-Retention (`store: false` / ZDR), commercial API training opt-outs, and explicit cloud region pins.
-2. **Agent, MCP & Output Guardrails**: `.mcp.json` / `.cursor/mcp.json` / `.claude/settings.json` / `.zed/settings.json` inventory, pinned `npx`/`uvx` semver versions, remote `SEP-2640` MCP origin allowlists (`CRXO-022`), blocks on `allowedTools: ["*"]` and `autoApprove`, structured output & unsafe sink guards (`CRXO-021`), AI tool-call tenant authz (`CRXO-023`), OpenTelemetry/SIEM audit trails (`CRXO-024`), rogue-agent kill switches (`CRXO-025`), secret-free agent configs, and `.agentignore` context isolation.
-3. **Subprocessors & Data Disposal**: Unredacted prompt log checks, vector DB/RAG disclosure (`Pinecone`, `Qdrant`, `Weaviate`, `pgvector`), shadow LLM tracing detection (`LangSmith`, `Langfuse`, `Helicone`), and tenant `ON DELETE CASCADE` / TTL policies.
-4. **Tenant & Route Isolation**: `.gitignore` secret hygiene, PostgreSQL Row Level Security (RLS), cryptographic webhook signature verification, AI endpoint rate/token caps, deterministic lockfiles, and `security.txt` / `ai-trust.json` endpoints.
+---
 
-Inspect the open-source MIT code at https://github.com/robsaric/crxo-cli, read the 33-control 2027 Scorecard mapping at https://crxo.com/scorecard-2027, install the Agent Skill via `npx skills add robsaric/crxo-cli`, view a live Trust Report at https://crxo.com/trust/caretrics, or sign in at https://console.crxo.com.
+## Links & Specifications
+
+- **Why CRXO (Ten-Year Thesis)**: https://crxo.com/why
+- **25-Rule CLI Specification**: https://crxo.com/cli
+- **AI Security Scorecard 2027 (33 Controls)**: https://crxo.com/scorecard-2027
+- **Live Reference AI Trust Report**: https://crxo.com/trust/caretrics
+- **CRXO Self-Attested Report**: https://crxo.com/trust/crxo
+- **Machine-Readable Agent Guide**: https://crxo.com/llms.txt
+
+Operated by Togetheren Inc. d/b/a CRXO (Ottawa, ON, Canada). Co-founded by Rob Saric and Raj Thukral (Certified CISO).
 
 ## License
 
