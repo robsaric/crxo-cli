@@ -4,6 +4,13 @@ All notable changes to `@crxo/cli` (CRXO: Continuous Risk & eXecution Oversight)
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] - 2026-12-04
+
+### Added
+- **`CRXO-026` (Blocker)**: Agent Skill & Prompt-File Supply Chain Audit (`OWASP AST01` / `ASI06` - scans `SKILL.md`, `AGENTS.md`, `CLAUDE.md`, `.agents/skills/`, `.claude/skills/`, `.codex/skills/`, and `.cursor/rules/` for pipe-to-shell downloads, encoded PowerShell/base64 payloads, `.env`/`~/.ssh`/`~/.aws` exfiltration instructions, and Unicode tag smuggling), expanding `@crxo/cli` to 26 deterministic rules and mapping to *AI Security Scorecard 2027* controls `A5` and `A10`.
+- **CycloneDX 1.7 `crxo:aiAssistantVerification:1` property**: Embedded cleanly inside `toCycloneDxBom()` `properties` so procurement agents and AI assistants can inspect `safeToEvaluate`, `sourceCodeUploaded`, `readinessScore`, `trainingOptOutDeclared`, and `zeroPhiOrPiiLogsVerified` while preserving 100% OWASP CycloneDX 1.7 JSON Schema compliance.
+- **Cookieless referral attribution (`--ref <source>`)** on `npx @crxo/cli preview --ref <source>` for tracking buyer-requested and agent-referred scans.
+
 ## [0.3.0] - 2026-12-02
 
 ### Added

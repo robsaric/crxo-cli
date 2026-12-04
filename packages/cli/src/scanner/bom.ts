@@ -14,7 +14,7 @@ import type {
   SnykAgentScanSummary,
 } from './types';
 
-export const CLI_VERSION = '0.3.0';
+export const CLI_VERSION = '0.3.1';
 
 export function buildAiTrustManifest(
   ctx: ScannedRepoContext,
