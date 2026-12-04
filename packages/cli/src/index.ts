@@ -26,7 +26,7 @@ function printHelp(): void {
       '  npx @crxo/cli diff [--base <git-ref-or-file>] [--target <file>] [--with-sarif <path>] [--json] [--fail-on-drift]',
       '  crxo receipt issue --cwd <repo> --commit <full-sha> --repo <host/owner/repo> --org <supplier> --id <id> --out <new-dir>',
       '  crxo receipt verify --out <dir> --repo <host/owner/repo> --key-id <pinned-sha256> [--commit <current-full-sha> | --cwd <repo>] [--revocations <local-json-list>]',
-      '  npx @crxo/cli preview [--api-url <url>] [--with-sarif <path>] [--with-snyk <path>] [--with-promptfoo <path>] [--cwd <dir>] [--no-open]',
+      '  npx @crxo/cli preview [--ref <source>] [--api-url <url>] [--with-sarif <path>] [--with-snyk <path>] [--with-promptfoo <path>] [--cwd <dir>] [--no-open]',
       '  npx @crxo/cli install [--all] [--targets antigravity,claude,cursor,codex] [--cwd <dir>]',
       '  npx @crxo/cli publish --token <CRXO_CI_TOKEN> [--slug <slug>] [--with-sarif <path>] [--with-promptfoo <path>] [--api-url <url>]',
       '',
@@ -154,6 +154,7 @@ async function main(): Promise<void> {
     const code = await executePreviewCommand({
       cwd,
       apiBaseUrl,
+      refSource: getFlagValue(args, '--ref'),
       withSnykPath,
       withPromptfooPath,
       withSarifPath,

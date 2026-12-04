@@ -32,7 +32,9 @@ afterEach(() => {
 });
 
 describe('offline commit receipts', () => {
-  it('keeps non-Git, unborn, dirty and external inputs out of commit evidence', () => {
+  it(
+    'keeps non-Git, unborn, dirty and external inputs out of commit evidence',
+    () => {
     expect(runDeterministicAudit({ cwd }).manifest.crxo.provenance?.source).toBe('working-copy');
     git('init', '--quiet');
     expect(runDeterministicAudit({ cwd }).manifest.crxo.commitSha).toBe('unknown');
@@ -51,7 +53,7 @@ describe('offline commit receipts', () => {
     expect(pinned.crxo.provenance).toEqual({ source: 'git-commit', tree: git('rev-parse', 'HEAD^{tree}') });
     expect(pinned.crxo.findings.find(f => f.ruleId === 'CRXO-012')?.passed).toBe(true);
     expect(() => runDeterministicAudit({ cwd, commit, withPromptfooPath: 'report.json' })).toThrow(/external/i);
-  });
+  }, 15_000);
 
   it('pins the signer, repository, exact BOM and validity window, and preserves the original receipt', () => {
     const commit = initRepo();

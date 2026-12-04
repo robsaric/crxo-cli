@@ -12,6 +12,7 @@ export interface PreviewCommandOptions {
   withSnykPath?: string;
   withPromptfooPath?: string;
   withSarifPath?: string;
+  refSource?: string;
   openBrowser?: boolean;
 }
 
@@ -83,6 +84,9 @@ export async function executePreviewCommand(options: PreviewCommandOptions): Pro
   const claimToken = crypto.randomBytes(32).toString('hex');
   const claimTokenHash = crypto.createHash('sha256').update(claimToken).digest('hex');
 
+  const rawRef = (options.refSource ?? process.env.CRXO_REF ?? '').trim();
+  const safeRefSource = /^[a-zA-Z0-9._:-]{1,64}$/.test(rawRef) ? rawRef : undefined;
+
   const endpoint = `${options.apiBaseUrl.replace(/\/+$/, '')}/api/v1/previews`;
   const response = await fetch(endpoint, {
     method: 'POST',
@@ -93,6 +97,7 @@ export async function executePreviewCommand(options: PreviewCommandOptions): Pro
     body: JSON.stringify({
       manifest,
       claimTokenHash,
+      ...(safeRefSource ? { refSource: safeRefSource } : {}),
     }),
   });
 

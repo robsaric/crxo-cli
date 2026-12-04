@@ -240,10 +240,18 @@ export function commitEvidenceLabel(manifest: AiTrustManifest) {
   return `Working-copy or sample evidence on ${day} (commit unverified)`;
 }
 
+export const PreviewRefSourceSchema = z
+  .string()
+  .regex(
+    /^[a-zA-Z0-9._:-]{1,64}$/,
+    'refSource must be 1 to 64 safe ASCII identifier characters (letters, digits, ., _, :, -)',
+  );
+
 export const PreviewCreateRequestSchema = z
   .object({
     manifest: CycloneDxAiBomSchema,
     claimTokenHash: z.string().regex(/^[a-f0-9]{64}$/i, 'claimTokenHash must be a SHA-256 hex digest'),
+    refSource: PreviewRefSourceSchema.optional(),
   })
   .strict();
 
