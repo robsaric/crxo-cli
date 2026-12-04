@@ -25,15 +25,18 @@ Verification runs where the code lives (your laptop or CI runner) and outputs op
 
 ---
 
-## How CRXO Fits Your Security Stack
+## How CRXO Differs From Snyk, CodeQL, and Claude Security
 
-CRXO is **not** a probabilistic PR bug scanner and **not** a replacement for corporate SOC 2. It is the commit-scoped AI execution proof layer between engineering and enterprise buyers:
+**Short answer:** Snyk, CodeQL, and Claude Security help your engineers find and patch code bugs inside PRs. CRXO sits **on top of** them in CI/CD (`--with-snyk`, `--with-sarif`, `--with-promptfoo`) to turn every commit into external buyer proof and an AI agent trust seal without uploading source code.
 
-| Layer | Examples | Job To Be Done |
+| Dimension | Snyk / CodeQL / Claude Security | CRXO (`npx @crxo/cli`) |
 | :--- | :--- | :--- |
-| **Internal PR Scanners** | Anthropic `claude-security`, GitHub CodeQL, Snyk | Help **your engineers** find and patch code vulnerabilities inside PRs. Interoperates with CRXO two ways via SARIF 2.1.0 (`--sarif-out` / `--with-sarif`). |
-| **Corporate GRC** | SOC 2 Type II, ISO 27001, Vanta, Drata | Prove **company-wide** HR onboarding, employee laptops, and annual corporate policies. |
-| **AI Execution Proof (`x`)** | **`npx @crxo/cli` + `crxo.com/trust/<org>`** | Prove to **enterprise buyers & CISOs** which models run, where data flows, how ZDR and MCP guardrails hold at commit `<sha>`, and who attested to those claims. |
+| **Primary Job** | Find dependency CVEs and patch code vulnerabilities inside PRs for **your engineers**. | Sit **on top of** internal scanners in CI/CD to publish commit-scoped **external buyer proof** and a machine-readable **AI agent trust seal**. |
+| **What It Audits** | General application CVEs, SAST findings, and PR code diffs. | `26` deterministic AI execution & procurement controls (`CRXO-001..026`): model pinning, ZDR/training opt-out flags, MCP transport allowlists, agent kill switches, RLS, and `SKILL.md` ToxicSkills context-poisoning (`CRXO-026`). |
+| **Code Privacy & Lock-In** | Often requires cloud repository connections, org tokens, or proprietary dashboards. | **100% local scan (`<5s`, `$0`, zero source or `.env` upload).** MIT open source with open OWASP CycloneDX 1.7 and OASIS SARIF 2.1.0 outputs. |
+| **Public vs. NDA Safety** | Internal developer alerts only; not packaged for external procurement. | Public Trust Reports (`crxo.com/trust/<org>`) and `/mcp` expose only the verified commit score and declared subprocessors (zero attack vectors leaked); detailed file/line citations stay behind NDA. |
+
+CRXO also pairs cleanly alongside corporate GRC tools (SOC 2 Type II, ISO 27001, Vanta, Drata), which verify how your company is run (`r/w` HR and IT policies), while CRXO verifies how your AI actually executes at commit `<sha>` (`x`).
 
 ---
 
