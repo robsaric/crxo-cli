@@ -12,6 +12,8 @@ Deterministic, zero-upload AI security and procurement verifier for TypeScript, 
 SOC 2, ISO 27001, and annual security spreadsheets were designed for read/write software that stored records and sat still. Modern AI applications swap foundation models, update system prompts, connect remote `.mcp.json` servers, and grant agents permission to query customer databases on Tuesday afternoon - invalidating last quarter's static compliance answers by Tuesday night.
 
 ### 2. Closing the Code-to-Contract Divide
+Security questionnaires are a broken human workaround for missing machine verification. CRXO replaces manual back-and-forth with commit-verified machine proof (`ai-trust.json` + `/mcp`) that AI agents verify in milliseconds, and exports straight to legacy buyer spreadsheets whenever procurement still asks for Excel.
+
 Enterprise security teams no longer ask *"Do you use AI?"* They ask: *"Prove in code that our data never trains models, show which tools your agents can invoke, and show who tested those boundaries."* Today, teams face two broken choices:
 - **Guess `"Yes"` in 120-row buyer spreadsheets**, creating legal breach exposure when a stateful API call, unredacted logger, or unpinned router silently retains customer prompts despite what legal signed in the DPA.
 - **Surrender private GitHub repositories or route live customer prompts** through an invasive third-party SaaS crawler or runtime proxy.
