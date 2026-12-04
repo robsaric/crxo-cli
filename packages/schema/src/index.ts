@@ -199,15 +199,45 @@ const InternalManifestSchema = z
   .strict();
 
 const evidenceProperty = 'crxo:procurement:1';
+const aiVerificationProperty = 'crxo:aiAssistantVerification:1';
+const ProcurementPropSchema = z
+  .object({ name: z.literal(evidenceProperty), value: z.string() })
+  .strict();
+const AiVerificationPropSchema = z
+  .object({ name: z.literal(aiVerificationProperty), value: z.string() })
+  .strict();
+
 const ExportSchema = InternalManifestSchema.omit({ crxo: true }).extend({
-  properties: z.tuple([z.object({ name: z.literal(evidenceProperty), value: z.string() }).strict()]),
+  properties: z.union([
+    z.tuple([ProcurementPropSchema]),
+    z.tuple([ProcurementPropSchema, AiVerificationPropSchema]),
+  ]),
 });
 
 export type AiTrustManifest = z.infer<typeof InternalManifestSchema>;
 
 export function toCycloneDxBom(manifest: AiTrustManifest) {
-  const { crxo, ...bom } = CycloneDxAiBomSchema.parse(manifest);
-  return { ...bom, properties: [{ name: evidenceProperty, value: JSON.stringify(crxo) }] };
+  const parsed = CycloneDxAiBomSchema.parse(manifest);
+  const { crxo, ...bom } = parsed;
+  const aiAssistantVerification = {
+    schemaVersion: '1.0.0',
+    safeToEvaluate: crxo.postureSummary.blockersCount === 0,
+    sourceCodeUploaded: false,
+    readinessScore: crxo.postureSummary.readinessScore,
+    blockersCount: crxo.postureSummary.blockersCount,
+    warningsCount: crxo.postureSummary.warningsCount,
+    trainingOptOutDeclared: crxo.postureSummary.allLlmProvidersTrainingOptOut,
+    zeroPhiOrPiiLogsVerified: crxo.postureSummary.zeroPhiOrPiiLogsVerified,
+    evidenceLabel: commitEvidenceLabel(parsed),
+    projectSlug: crxo.projectSlug,
+  };
+  return {
+    ...bom,
+    properties: [
+      { name: evidenceProperty, value: JSON.stringify(crxo) },
+      { name: aiVerificationProperty, value: JSON.stringify(aiAssistantVerification) },
+    ],
+  };
 }
 
 export const CycloneDxAiBomSchema = z.union([

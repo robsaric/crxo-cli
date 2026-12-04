@@ -59,7 +59,7 @@ describe('offline commit receipts', () => {
     const commit = initRepo();
     const p = issue(commit);
     const options = { dir: out, commit, repository, keyId: p.keyId };
-    expect(verifyReceipt(options)).toMatchObject({ status: 'current', checks: 25, commit });
+    expect(verifyReceipt(options)).toMatchObject({ status: 'current', checks: 26, commit });
     expect(verifyReceipt({ ...options, commit: 'a'.repeat(40) }).status).toBe('superseded');
     expect(verifyReceipt({ ...options, revoked: [p.receiptId] }).status).toBe('revoked');
     expect(verifyReceipt({ ...options, now: new Date(p.expiresAt) }).status).toBe('expired');

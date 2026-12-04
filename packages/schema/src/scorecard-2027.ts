@@ -123,7 +123,7 @@ export const SCORECARD_2027_CATALOG: readonly Scorecard2027ControlSpec[] = [
       'Web pages, emails, files, and tool output are treated as untrusted input, and the design assumes a prompt injection will get through.',
     reference: 'LLM01:2026, MITRE ATLAS AML.T0051',
     verificationMode: 'code',
-    mappedRules: ['CRXO-008', 'CRXO-021'],
+    mappedRules: ['CRXO-008', 'CRXO-021', 'CRXO-026'],
   },
   {
     id: 'A6',
@@ -173,7 +173,7 @@ export const SCORECARD_2027_CATALOG: readonly Scorecard2027ControlSpec[] = [
       'Tools and MCP servers come from an allowlist, are pinned to a version, run in a sandbox, and get minimal scopes.',
     reference: 'ASI02, ASI04',
     verificationMode: 'code',
-    mappedRules: ['CRXO-007', 'CRXO-008', 'CRXO-018', 'CRXO-022'],
+    mappedRules: ['CRXO-007', 'CRXO-008', 'CRXO-018', 'CRXO-022', 'CRXO-026'],
   },
   {
     id: 'A11',

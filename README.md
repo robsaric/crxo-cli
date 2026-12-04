@@ -40,7 +40,7 @@ CRXO is **not** a probabilistic PR bug scanner and **not** a replacement for cor
 ## Quickstart
 
 ```bash
-# 1. Run 25 deterministic AI procurement & execution checks locally (<5s, $0 tokens)
+# 1. Run 26 deterministic AI procurement & execution checks locally (<5s, $0 tokens)
 npx @crxo/cli audit
 
 # 2. Pre-score the 33-control AI Security Scorecard 2027 (.csv, .md, or .json)
@@ -106,10 +106,10 @@ jobs:
 
 ---
 
-## What `crxo` Verifies (`CRXO-001` to `CRXO-025` + Scorecard 2027)
+## What `crxo` Verifies (`CRXO-001` to `CRXO-026` + Scorecard 2027)
 
 1. **Models, Retention & Output Safety**: TypeScript, Python (`FastAPI`, `LiteLLM`, `LangChain`), and Rust (`Axum`, `Actix`, `Rig`, `async-openai`, `rmcp`) SDK inventory (`CRXO-001`), immutable model version pins (`CRXO-002`), Zero-Data-Retention (`store: false` / ZDR) (`CRXO-003`), commercial API training opt-outs (`CRXO-004`), cloud region pins (`CRXO-005`), and structured LLM output / unsafe sink guards (`CRXO-021`).
-2. **Agent, MCP & Runtime Guardrails**: `.mcp.json` / `.cursor/mcp.json` / `.claude/settings.json` / `.zed/settings.json` inventory (`CRXO-006`), pinned `npx`/`uvx` semver versions (`CRXO-007`), remote `SEP-2640` MCP domain allowlists (`CRXO-022`), blocks on `allowedTools: ["*"]` and `autoApprove` (`CRXO-008`), secret-free agent configs (`CRXO-009`), `.agentignore` boundaries (`CRXO-010`), OpenTelemetry/SIEM agent action logging (`CRXO-024`), and rogue-agent kill switches (`CRXO-025`).
+2. **Agent, MCP & Skill Guardrails**: `.mcp.json` / `.cursor/mcp.json` / `.claude/settings.json` / `.zed/settings.json` inventory (`CRXO-006`), pinned `npx`/`uvx` semver versions (`CRXO-007`), remote `SEP-2640` MCP domain allowlists (`CRXO-022`), blocks on `allowedTools: ["*"]` and `autoApprove` (`CRXO-008`), secret-free agent configs (`CRXO-009`), `.agentignore` boundaries (`CRXO-010`), OpenTelemetry/SIEM agent action logging (`CRXO-024`), rogue-agent kill switches (`CRXO-025`), and `SKILL.md` / `CLAUDE.md` ToxicSkills context-poisoning audits (`CRXO-026`).
 3. **Subprocessors & Data Disposal**: Unredacted prompt log checks (`CRXO-012`), vector DB/RAG disclosure (`Pinecone`, `Qdrant`, `Weaviate`, `pgvector`) (`CRXO-013`), shadow LLM tracing detection (`LangSmith`, `Langfuse`, `Helicone`) (`CRXO-014`), and tenant `ON DELETE CASCADE` / TTL policies (`CRXO-020`).
 4. **Tenant & Tool Isolation**: `.gitignore` secret hygiene (`CRXO-011`), PostgreSQL Row Level Security (`CRXO-015`), AI tool-call session/tenant authorization (`CRXO-023`), cryptographic webhook signature verification (`CRXO-016`), AI endpoint rate/spending caps (`CRXO-017`), deterministic lockfiles (`CRXO-018`), and `security.txt` / `ai-trust.json` endpoints (`CRXO-019`).
 
@@ -118,7 +118,8 @@ jobs:
 ## Links & Specifications
 
 - **Why CRXO (Ten-Year Thesis)**: https://crxo.com/why
-- **25-Rule CLI Specification**: https://crxo.com/cli
+- **26-Rule CLI Specification**: https://crxo.com/cli
+- **Read-Only Buyer Verification MCP Server**: https://crxo.com/mcp
 - **AI Security Scorecard 2027 (33 Controls)**: https://crxo.com/scorecard-2027
 - **Live Reference AI Trust Report**: https://crxo.com/trust/caretrics
 - **CRXO Self-Attested Report**: https://crxo.com/trust/crxo

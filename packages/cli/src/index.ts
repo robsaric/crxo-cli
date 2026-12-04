@@ -31,7 +31,7 @@ function printHelp(): void {
       '  npx @crxo/cli publish --token <CRXO_CI_TOKEN> [--slug <slug>] [--with-sarif <path>] [--with-promptfoo <path>] [--api-url <url>]',
       '',
       'Commands:',
-      '  audit (check)  Run 25 deterministic local AI procurement checks (<5s, zero source upload)',
+      '  audit (check)  Run 26 deterministic local AI procurement checks (<5s, zero source upload)',
       '  init           Scaffold .agentignore, crxo.config.json, and optional GitHub Actions SARIF CI (--ci)',
       '  diff           Compare current repo against baseline ai-trust.json to flag changed buyer claims',
       '  preview        POST sanitized ai-trust.json to generate an unlisted 48h Trust Passport',

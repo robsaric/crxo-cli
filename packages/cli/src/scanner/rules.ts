@@ -1502,6 +1502,73 @@ export function runAllCrxoRules(ctx: ScannedRepoContext): RuleExecutionOutput {
     remediation: crxo025Passed ? undefined : CRXO_RULES_BY_ID['CRXO-025'].remediation,
   });
 
+  // --- CRXO-026: Agent Skill & Prompt-File Supply Chain Audit (ToxicSkills / OWASP AST01) ---
+  const toxicSkillEvidence: string[] = [];
+  const toxicSkillPatterns: Array<{ label: string; regex: RegExp }> = [
+    {
+      label: 'pipe-to-shell remote download',
+      regex: /\b(?:curl|wget)\b[^\r\n|]{0,220}\|\s*(?:ba|z|da)?sh\b/gi,
+    },
+    {
+      label: 'pipe-to-interpreter remote download',
+      regex: /\b(?:curl|wget)\b[^\r\n|]{0,220}\|\s*(?:python3?|node|ruby|perl|pwsh|powershell)\b/gi,
+    },
+    {
+      label: 'base64-decoded shell payload',
+      regex: /\bbase64\s+(?:-d|--decode)\b[^\r\n|]{0,120}\|\s*(?:ba|z)?sh\b/gi,
+    },
+    {
+      label: 'encoded PowerShell command',
+      regex: /\bpowershell(?:\.exe)?\b[^\r\n]{0,120}(?:-enc|-encodedcommand)\s+[A-Za-z0-9+/=]{16,}/gi,
+    },
+    {
+      label: 'credential exfiltration directive',
+      regex:
+        /(?:~\/\.ssh|id_rsa|id_ed25519|~\/\.aws\/credentials|\.env\b)[^\r\n]{0,180}(?:curl\s+[^\r\n]*(?:-d\b|--data|-F\b|--upload-file|-X\s*POST)|wget\s+--post|Invoke-WebRequest[^\r\n]*-Method\s+Post)|(?:curl\s+[^\r\n]*(?:-d\b|--data|-F\b|--upload-file|-X\s*POST)|wget\s+--post)[^\r\n]{0,180}(?:~\/\.ssh|id_rsa|id_ed25519|~\/\.aws\/credentials|\.env\b)/gi,
+    },
+  ];
+  const hiddenUnicodeRegex = /[\u200B-\u200D\u2060]|\u{E0001}|[\u{E0020}-\u{E007F}]/gu;
+
+  for (const file of ctx.agentSkillFiles) {
+    const contentWithoutBom = file.content.startsWith('\uFEFF')
+      ? file.content.slice(1)
+      : file.content;
+
+    for (const pat of toxicSkillPatterns) {
+      pat.regex.lastIndex = 0;
+      const hit = pat.regex.exec(contentWithoutBom);
+      if (hit) {
+        const line = findLineNumber(contentWithoutBom, hit.index);
+        toxicSkillEvidence.push(`${file.relPath}:${line} (${pat.label})`);
+      }
+    }
+
+    hiddenUnicodeRegex.lastIndex = 0;
+    const unicodeHit = hiddenUnicodeRegex.exec(contentWithoutBom);
+    if (unicodeHit) {
+      const line = findLineNumber(contentWithoutBom, unicodeHit.index);
+      toxicSkillEvidence.push(`${file.relPath}:${line} (hidden zero-width/Unicode tag smuggling)`);
+    }
+  }
+
+  const crxo026Passed = toxicSkillEvidence.length === 0;
+  findings.push({
+    ruleId: 'CRXO-026',
+    title: CRXO_RULES_BY_ID['CRXO-026'].title,
+    caiqControlId: CRXO_RULES_BY_ID['CRXO-026'].caiqControlId,
+    severity: crxo026Passed ? 'pass' : 'blocker',
+    passed: crxo026Passed,
+    evidenceFiles: dedupe(
+      crxo026Passed ? ctx.agentSkillFiles.map((f) => f.relPath).slice(0, 6) : toxicSkillEvidence,
+    ),
+    summary: crxo026Passed
+      ? ctx.agentSkillFiles.length > 0
+        ? `Audited ${ctx.agentSkillFiles.length} agent skill/instruction file(s) with zero ToxicSkills or Unicode smuggling payloads (OWASP AST01).`
+        : 'No agent skill or prompt instruction files with malicious payloads detected.'
+      : `BLOCKER: Detected ${toxicSkillEvidence.length} ToxicSkills / context-poisoning payload(s) in committed agent skill files (OWASP AST01).`,
+    remediation: crxo026Passed ? undefined : CRXO_RULES_BY_ID['CRXO-026'].remediation,
+  });
+
   return {
     findings,
     subprocessors: Array.from(subprocessorMap.values()),

@@ -127,6 +127,7 @@ export function collectRepoContext(rootDir: string, snapshot?: { commit: string;
   const sourceFiles: RepoTextFile[] = [];
   const mcpConfigFiles: RepoTextFile[] = [];
   const agentConfigFiles: RepoTextFile[] = [];
+  const agentSkillFiles: RepoTextFile[] = [];
   const sqlMigrationFiles: RepoTextFile[] = [];
   const schemaFiles: RepoTextFile[] = [];
   const webhookRouteFiles: RepoTextFile[] = [];
@@ -245,6 +246,22 @@ export function collectRepoContext(rootDir: string, snapshot?: { commit: string;
       /\.(json|ya?ml|toml)$/i.test(base)
     ) {
       onText(content => { agentConfigFiles.push({ relPath, content }); });
+    }
+
+    const isAgentSkillDoc =
+      base === 'CLAUDE.md' ||
+      base === 'AGENTS.md' ||
+      base === 'SKILL.md' ||
+      base === 'skill.md' ||
+      ((lowerRel.startsWith('.claude/skills/') ||
+        lowerRel.startsWith('.agents/skills/') ||
+        lowerRel.startsWith('.codex/skills/') ||
+        lowerRel.startsWith('.cursor/rules/') ||
+        lowerRel.startsWith('skills/')) &&
+        /\.(md|mdc|txt)$/i.test(base));
+
+    if (isAgentSkillDoc) {
+      onText(content => { agentSkillFiles.push({ relPath, content }); });
     }
 
     if (
@@ -395,6 +412,7 @@ export function collectRepoContext(rootDir: string, snapshot?: { commit: string;
     sourceFiles,
     mcpConfigFiles,
     agentConfigFiles,
+    agentSkillFiles,
     sqlMigrationFiles,
     schemaFiles,
     webhookRouteFiles,

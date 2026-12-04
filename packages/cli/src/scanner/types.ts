@@ -65,6 +65,7 @@ export interface ScannedRepoContext {
   sourceFiles: RepoTextFile[];
   mcpConfigFiles: RepoTextFile[];
   agentConfigFiles: RepoTextFile[];
+  agentSkillFiles: RepoTextFile[];
   sqlMigrationFiles: RepoTextFile[];
   schemaFiles: RepoTextFile[];
   webhookRouteFiles: RepoTextFile[];

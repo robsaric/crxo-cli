@@ -102,14 +102,17 @@ describe('@crxo/schema', () => {
       expect(CycloneDxAiBomSchema.safeParse(invalid).success).toBe(false);
     },
   );
-  it('contains all 25 CRXO rules with AICM v1.1 and OWASP 2026 alignment', () => {
-    expect(CRXO_RULES_CATALOG).toHaveLength(25);
+  it('contains all 26 CRXO rules with AICM v1.1 and OWASP 2026 alignment', () => {
+    expect(CRXO_RULES_CATALOG).toHaveLength(26);
     const rule16 = CRXO_RULES_CATALOG.find((r) => r.ruleId === 'CRXO-016');
     expect(rule16?.caiqControlId).toBe('I&S-02 (legacy IVS-02)');
     const rule21 = CRXO_RULES_CATALOG.find((r) => r.ruleId === 'CRXO-021');
     expect(rule21?.defaultFailSeverity).toBe('blocker');
     const rule25 = CRXO_RULES_CATALOG.find((r) => r.ruleId === 'CRXO-025');
     expect(rule25?.caiqControlId).toBe('AIS-12');
+    const rule26 = CRXO_RULES_CATALOG.find((r) => r.ruleId === 'CRXO-026');
+    expect(rule26?.defaultFailSeverity).toBe('blocker');
+    expect(rule26?.caiqControlId).toBe('MCP-05');
   });
 
   it('evaluates all 33 AI Security Scorecard 2027 controls without fabricating non-code policy scores', () => {
@@ -168,11 +171,19 @@ describe('@crxo/schema', () => {
     expect(CycloneDxAiBomSchema.safeParse(withMultilineEvidence).success).toBe(false);
   });
 
-  it('validates PreviewCreateRequestSchema strictly', () => {
+  it('validates PreviewCreateRequestSchema strictly including optional refSource', () => {
     const valid = PreviewCreateRequestSchema.safeParse({
       manifest: buildValidManifest(),
       claimTokenHash: 'a'.repeat(64),
+      refSource: 'buyer-mcp:acme',
     });
     expect(valid.success).toBe(true);
+
+    const invalidRef = PreviewCreateRequestSchema.safeParse({
+      manifest: buildValidManifest(),
+      claimTokenHash: 'a'.repeat(64),
+      refSource: 'https://evil.com/leak?token=123',
+    });
+    expect(invalidRef.success).toBe(false);
   });
 });

@@ -24,6 +24,7 @@ export const CRXO_RULE_IDS = [
   'CRXO-023',
   'CRXO-024',
   'CRXO-025',
+  'CRXO-026',
 ] as const;
 
 export type CrxoRuleId = (typeof CRXO_RULE_IDS)[number];
@@ -350,6 +351,19 @@ export const CRXO_RULES_CATALOG: readonly CrxoRuleDefinition[] = [
       'Verifies a feature-flag or environment circuit breaker (@flags-sdk, LaunchDarkly, Statsig, AI_KILL_SWITCH, AGENT_KILL_SWITCH, or crxo.config.json agentKillSwitch) to disable agent execution in one step.',
     remediation:
       'Gate autonomous agent and MCP tool execution behind a runtime feature flag or environment kill switch and document the revocation step in crxo.config.json.',
+  },
+  {
+    ruleId: 'CRXO-026',
+    title: 'Agent Skill & Prompt-File Supply Chain Audit (ToxicSkills)',
+    caiqControlId: 'MCP-05',
+    domain: 'Model & Agent Security',
+    owaspAgenticRef: 'OWASP AST01 / ASI06 Context Poisoning',
+    defaultFailSeverity: 'blocker',
+    targetFiles: '.claude/skills/*.md, .agents/skills/*.md, .cursor/rules/*.mdc, skills/**/SKILL.md, CLAUDE.md, AGENTS.md',
+    description:
+      'Audits agent skill and instruction markdown files for malicious pipe-to-shell downloads, encoded PowerShell payloads, secret exfiltration directives (.env, ~/.ssh, ~/.aws), and hidden zero-width Unicode smuggling.',
+    remediation:
+      'Remove untrusted remote shell execution, credential exfiltration instructions, and invisible Unicode tag characters from SKILL.md, CLAUDE.md, AGENTS.md, and .cursor/rules files.',
   },
 ];
 
