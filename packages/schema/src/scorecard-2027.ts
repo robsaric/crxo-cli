@@ -1,3 +1,4 @@
+import { hasAiEvidence } from './evidence';
 import type { AiTrustManifest, CrxoRuleId } from './index';
 
 export type Scorecard2027BlockId = 'A' | 'B' | 'C';
@@ -408,6 +409,7 @@ export function evaluateScorecard2027(
   governance2027?: Record<string, Governance2027Declaration>,
 ): Scorecard2027Evaluation {
   const { crxo, components } = manifest;
+  const scoped = hasAiEvidence(manifest);
   const findingsById = new Map(crxo.findings.map((f) => [f.ruleId, f]));
   const shortCommit = crxo.commitSha.slice(0, 7);
   const scanDate = crxo.scannedAt.slice(0, 10);
@@ -418,7 +420,7 @@ export function evaluateScorecard2027(
   const rows: Scorecard2027EvaluatedRow[] = SCORECARD_2027_CATALOG.map((spec) => {
     const declared = governance2027?.[spec.id];
 
-    if (spec.verificationMode === 'policy') {
+    if (spec.verificationMode === 'policy' || (spec.id === 'C1' && declared)) {
       if (declared) {
         return {
           id: spec.id,
@@ -452,6 +454,19 @@ export function evaluateScorecard2027(
     const relevantFindings = spec.mappedRules
       .map((ruleId) => findingsById.get(ruleId))
       .filter((f): f is NonNullable<typeof f> => Boolean(f));
+
+    const missingSupport = relevantFindings.length !== spec.mappedRules.length ||
+      relevantFindings.some(f => f.evidenceFiles.length === 0 ||
+        f.evidenceFiles.some(file => file.startsWith('crxo.config.json')));
+    if (!scoped || (missingSupport && !relevantFindings.some(f => !f.passed))) {
+      return {
+        id: spec.id, block: spec.block, blockTitle: spec.blockTitle,
+        control: spec.control, reference: spec.reference, mappedRules: spec.mappedRules,
+        score: null, maxScore: 2, provenance: 'NEEDS_FOUNDER_INPUT',
+        notes: scoped ? `Confirm coverage for ${spec.mappedRules.join(', ')}. At least one check lacks independent repository evidence.`
+          : 'Insufficient AI evidence. Confirm the scope before scoring.',
+      };
+    }
 
     // Special nuanced handling for A5, A15, C1, C3
     if (spec.id === 'A5') {
@@ -543,20 +558,6 @@ export function evaluateScorecard2027(
     }
 
     if (spec.id === 'C1') {
-      if (declared) {
-        return {
-          id: spec.id,
-          block: spec.block,
-          blockTitle: spec.blockTitle,
-          control: spec.control,
-          reference: spec.reference,
-          score: declared.score,
-          maxScore: 2,
-          provenance: 'VERIFIED_IN_CODE',
-          mappedRules: spec.mappedRules,
-          notes: `CycloneDX 1.7 AI-BOM (${crxo.subprocessors.length} subprocessors, ${crxo.mcpServers.length} MCPs) at commit ${shortCommit} + decision classification: ${declared.evidenceNote}`,
-        };
-      }
       return {
         id: spec.id,
         block: spec.block,

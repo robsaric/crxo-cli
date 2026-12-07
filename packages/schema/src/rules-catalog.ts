@@ -74,7 +74,7 @@ export const CRXO_RULES_CATALOG: readonly CrxoRuleDefinition[] = [
     defaultFailSeverity: 'warning',
     targetFiles: '*.ts, *.py, crxo.config.json',
     description:
-      'Verifies OpenAI/LLM API calls set store: false or explicit ZDR header configuration and declared training opt-out posture.',
+      'Checks for non-storage flags near recognized OpenAI calls. Provider retention requires separate evidence.',
     remediation:
       'Pass store: false on OpenAI completions/responses calls and document enterprise ZDR terms in crxo.config.json.',
   },
@@ -86,7 +86,7 @@ export const CRXO_RULES_CATALOG: readonly CrxoRuleDefinition[] = [
     defaultFailSeverity: 'blocker',
     targetFiles: '*.ts, *.py, crxo.config.json',
     description:
-      'Verifies commercial API, AWS Bedrock, or GCP Vertex AI usage only and flags consumer proxy URLs or unredacted prompt file dumps.',
+      'Flags known proxy URL patterns, prompt dump patterns and an explicit negative training opt-out declaration. Confirm provider terms separately.',
     remediation:
       'Remove third-party consumer proxy base URLs and local prompt dump writes; route inference through commercial zero-training API endpoints.',
   },

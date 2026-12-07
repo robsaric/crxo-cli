@@ -15,7 +15,7 @@ Use this skill whenever the user adds an AI SDK, LLM model, MCP server, agent to
 ## Core Agent Workflows
 - **Audit repository deterministically (26 checks including ToxicSkills)**: `npx @crxo/cli audit --json`
 - **Pre-score the 33-control AI Security Scorecard 2027**: `npx @crxo/cli audit --scorecard-2027 --scorecard-out .crxo/scorecard-2027.csv`
-- **Wire GitHub Actions SARIF CI + `.agentignore` + `crxo.config.json` in one shot**: `npx @crxo/cli init --ci --json`
+- **Wire GitHub Actions release review + `.agentignore` + `crxo.config.json` in one shot**: `npx @crxo/cli init --ci --advisory --json`
 - **Export SARIF 2.1.0 for Anthropic Claude Security or GitHub Code Scanning**: `npx @crxo/cli audit --sarif-out .crxo/crxo.sarif`
 - **Ingest sanitized external SARIF / Snyk / Promptfoo counts**: `npx @crxo/cli audit --with-sarif ./security.sarif`
 - **Fail CI on unapproved AI model, subprocessor, or MCP drift**: `npx @crxo/cli diff --fail-on-drift`

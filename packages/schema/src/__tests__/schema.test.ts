@@ -123,8 +123,8 @@ describe('@crxo/schema', () => {
     const evaluated = evaluateScorecard2027(manifest);
     expect(evaluated.rows).toHaveLength(33);
     expect(evaluated.totals.maxPoints).toBe(66);
-    expect(evaluated.blocks.A.verifiedInCodeCount).toBe(14);
-    expect(evaluated.blocks.A.unscoredCount).toBe(1); // A2 employee SSO/DLP
+    expect(evaluated.blocks.A.verifiedInCodeCount).toBe(0);
+    expect(evaluated.blocks.A.unscoredCount).toBe(15); // No AI components in this fixture
     expect(evaluated.blocks.B.unscoredCount).toBe(10); // Zero fabricated corporate HR/MFA claims
 
     const withDeclared = evaluateScorecard2027(manifest, {
@@ -132,8 +132,8 @@ describe('@crxo/schema', () => {
       B1: { score: 2, evidenceNote: 'YubiKey FIDO2 enforced on admins and finance' },
       C1: { score: 2, evidenceNote: 'Internal engineering copilot only; zero consumer decisions' },
     });
-    expect(withDeclared.blocks.A.earnedPoints).toBe(30);
-    expect(withDeclared.blocks.A.unscoredCount).toBe(0);
+    expect(withDeclared.blocks.A.earnedPoints).toBe(2);
+    expect(withDeclared.blocks.A.unscoredCount).toBe(14);
     const rowB1 = withDeclared.rows.find((r) => r.id === 'B1');
     expect(rowB1?.provenance).toBe('DECLARED_POLICY');
     expect(rowB1?.score).toBe(2);

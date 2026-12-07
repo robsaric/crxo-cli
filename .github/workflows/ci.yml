@@ -15,8 +15,14 @@ jobs:
         with:
           node-version: '20'
           cache: 'pnpm'
-      - run: pnpm install
+      - run: pnpm install --frozen-lockfile
       - run: pnpm build
+      - run: pnpm --filter @crxo/cli build:action
+      - run: cmp packages/cli/action-build/review.mjs action/review.mjs && cmp packages/cli/action.yml action.yml
+      - run: node packages/cli/test-action.mjs action/review.mjs
+      - uses: ./
+        with:
+          base: none
       - run: pnpm typecheck
       - run: pnpm test
       - run: node packages/cli/dist/index.js audit --sarif-out .crxo/crxo.sarif --no-write

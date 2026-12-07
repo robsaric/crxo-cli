@@ -1,4 +1,5 @@
 node_modules/
+action-build/
 dist/
 .turbo/
 .crxo/credentials.json
