@@ -44,7 +44,7 @@ Use this skill whenever the user invokes /crxo audit, /crxo init, adds an LLM SD
 
 ## /crxo init Workflow
 1. Run \`npx @crxo/cli init --ci --json\` to create \`.agentignore\`, starter \`crxo.config.json\`, and \`.github/workflows/crxo-ai-trust.yml\` (GitHub Actions SARIF 2.1.0 + drift verification) in one non-interactive step.
-2. Run \`npx @crxo/cli audit --json\` and summarize readiness score, blockers, and detected subprocessors.
+2. Run \`npx @crxo/cli audit --json\` and summarize the AI Trust Score, blockers, and detected subprocessors.
 3. For PR security fixes, export \`npx @crxo/cli audit --sarif-out .crxo/crxo.sarif\` to interoperate with Claude Security or GitHub Code Scanning.
 `;
 

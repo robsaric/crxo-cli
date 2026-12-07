@@ -174,23 +174,22 @@ export async function executePreviewCommand(options: PreviewCommandOptions): Pro
   process.stdout.write(
     [
       '',
-      'CRXO unlisted preview. Anyone with this link can read it.',
+      'Your AI Trust Score link is ready. It is unlisted: anyone with the link can read it for 48 hours.',
       'Local scan: ' + commitEvidenceLabel(manifest),
-      'Hosted evidence is supplier-submitted.',
       `Warnings: ${postureSummary.warningsCount} | Blockers: ${postureSummary.blockersCount}`,
       `Preview URL:     ${data.previewUrl}`,
       `Short Code:      ${data.shortCode}`,
       `Expires At:      ${data.expiresAt}`,
       ...(opened ? ['Browser:         Opened preview URL automatically (pass --no-open to disable).'] : []),
       '',
-      'Review the report before sharing. Keep the claim token private.',
+      'Keep the claim file private. It proves this report is yours.',
       `Claim file: ${credPath}`,
       ...(data.snapshotsAvailable === true ? (
         manifest.crxo.provenance?.source !== 'git-commit'
-          ? ['For a dated public page, commit the changes you want to include and run preview --commit HEAD.']
+          ? ['For a free public page and README badge, commit your changes, then run: npx @crxo/cli preview --commit HEAD']
             : ['Optional free public page: review the fields in your preview and verify ownership with GitHub.',
                'Select the private claim file above when asked. Paste its full path into the file picker (Cmd+Shift+G on macOS).',
-               'Only publish information you approve. Keep the claim file private.']
+               'Nothing is published until you confirm it.']
       ) : []),
       '',
     ].join('\n'),

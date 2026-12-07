@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { visitCommitFiles, type FilePlan } from './git-source';
+import { visitCommitFiles, workingChanges, type FilePlan } from './git-source';
 import type { CrxoProjectConfig, RepoTextFile, ScannedRepoContext } from './types';
 
 const IGNORED_DIRS = new Set([
@@ -66,14 +66,26 @@ function toPosix(filePath: string): string {
   return filePath.split(path.sep).join('/');
 }
 
-function readWorkingFile(fullPath: string, plan: FilePlan) {
+function readWorkingText(fullPath: string, maxBytes: number): { text: string; size: number } | undefined {
   try {
     const stat = fs.statSync(fullPath);
-    if (stat.isFile() && stat.size <= plan.maxBytes) {
-      plan.consume(fs.readFileSync(fullPath, 'utf8'), stat.size);
-    }
+    if (stat.isFile() && stat.size <= maxBytes) return { text: fs.readFileSync(fullPath, 'utf8'), size: stat.size };
   } catch {
     // Working-copy drafts tolerate unreadable files.
+  }
+  return undefined;
+}
+
+function readWorkingFile(fullPath: string, plan: FilePlan) {
+  const working = readWorkingText(fullPath, plan.maxBytes);
+  if (working) plan.consume(working.text, working.size);
+}
+
+function isRegularFile(fullPath: string): boolean {
+  try {
+    return fs.lstatSync(fullPath).isFile();
+  } catch {
+    return false;
   }
 }
 
@@ -87,6 +99,20 @@ function runGit(cwd: string, args: string[]): string | undefined {
       .toString('utf8')
       .trim();
     return out.length > 0 ? out : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Tracked files plus untracked files Git does not ignore. Undefined outside a repository. */
+function listWorkingFiles(cwd: string): string[] | undefined {
+  try {
+    const out = execFileSync(
+      'git',
+      ['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
+      { cwd, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024, timeout: 20_000 },
+    );
+    return [...new Set(out.toString('utf8').split('\0').filter(Boolean))];
   } catch {
     return undefined;
   }
@@ -118,6 +144,18 @@ export function slugifyProject(name: string): string {
 }
 
 export function collectRepoContext(rootDir: string, snapshot?: { commit: string; tree: string }): ScannedRepoContext {
+  if (snapshot) return collect(rootDir, snapshot, false);
+  try {
+    return collect(rootDir, undefined, true);
+  } catch {
+    // Git could not serve an unchanged file (a partial clone, a damaged object). Read the disk instead.
+    return collect(rootDir, undefined, false);
+  }
+}
+
+function collect(
+  rootDir: string, snapshot: { commit: string; tree: string } | undefined, unchangedFromGit: boolean,
+): ScannedRepoContext {
   const absRoot = path.resolve(rootDir);
   const allRelPaths: string[] = [];
 
@@ -364,10 +402,37 @@ export function collectRepoContext(rootDir: string, snapshot?: { commit: string;
     };
   }
 
+  // A working copy is scanned through Git: tracked files plus untracked files
+  // Git does not ignore. Folders Git ignores (build output, datasets,
+  // virtualenvs) are never opened. Files that match HEAD are read from Git's
+  // packed objects in one pass, and only the files that differ are opened.
+  // Opening every file is what makes a first run slow: measured at 9 to 12 ms a
+  // file on a cold Windows disk. Outside a Git repository, walk the folder.
+  function scanListed(files: string[]): void {
+    for (const relPath of files) {
+      const parts = relPath.split('/');
+      if (parts.length > 9 || parts.slice(0, -1).some((dir) => IGNORED_DIRS.has(dir))) continue;
+      const fullPath = path.join(absRoot, relPath);
+      // Regular files only: a link can point outside the repository.
+      if (!isRegularFile(fullPath)) continue;
+      const plan = prepare(relPath);
+      if (plan.maxBytes) readWorkingFile(fullPath, plan);
+    }
+  }
+
+  const changes = !snapshot && unchangedFromGit ? workingChanges(absRoot) : undefined;
   if (snapshot) {
     visitCommitFiles(absRoot, snapshot.tree, IGNORED_DIRS, prepare);
+  } else if (changes) {
+    visitCommitFiles(absRoot, changes.tree, IGNORED_DIRS, prepare, {
+      files: changes.files,
+      isFile: (file) => isRegularFile(path.join(absRoot, file)),
+      read: (file, maxBytes) => readWorkingText(path.join(absRoot, file), maxBytes),
+    });
   } else {
-    walk(absRoot, 0);
+    const listed = listWorkingFiles(absRoot);
+    if (listed) scanListed(listed);
+    else walk(absRoot, 0);
   }
 
   const rootPkg = packageJsonFiles.find((p) => p.relPath === 'package.json')?.parsed;

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_AGENTIGNORE_TEMPLATE } from '@crxo/skill';
@@ -141,15 +142,16 @@ export const ADVISORY_CRXO_CI_WORKFLOW = `name: CRXO AI release review
 on:
   pull_request:
   push:
-    branches: ['**']
+    branches: [main, master]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  review:
-    if: github.event_name != 'push' || (!github.event.deleted && github.ref_name == github.event.repository.default_branch)
+  crxo-review:
+    name: CRXO AI release review
+    if: github.event_name != 'push' || !github.event.deleted
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -157,11 +159,32 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: robsaric/crxo-cli@755ae968fd179e62de4adcfb4e86c61212e0c749
+      - uses: robsaric/crxo-cli@4a0f5d0f1ada8ac599a88407404de5c5ff89d411
         with:
           expected: \${{ github.sha }}
           gate: report
 `;
+
+/**
+ * The advisory workflow, with pushes limited to the repository's default branch.
+ * Limiting the trigger (and not the job) keeps one check per pull request: a
+ * job-level condition leaves a second, skipped check on every branch push.
+ */
+export function advisoryWorkflow(cwd: string): string {
+  let branch: string | undefined;
+  try {
+    const ref = execFileSync('git', ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'], {
+      cwd, stdio: ['ignore', 'pipe', 'ignore'], timeout: 1500,
+    }).toString('utf8').trim();
+    const name = ref.replace(/^origin\//, '');
+    if (/^[A-Za-z0-9._/-]{1,100}$/.test(name)) branch = name;
+  } catch {
+    // No remote yet: keep the two common names.
+  }
+  return branch && branch !== 'main' && branch !== 'master'
+    ? ADVISORY_CRXO_CI_WORKFLOW.replace('branches: [main, master]', "branches: ['" + branch + "']")
+    : ADVISORY_CRXO_CI_WORKFLOW;
+}
 
 export function runInitFiles(options: Pick<InitCommandOptions, 'cwd' | 'ci' | 'advisory' | 'force'>): InitCommandResult {
   if (options.advisory && !options.ci) throw new Error('Use init --ci --advisory together.');
@@ -195,7 +218,7 @@ export function runInitFiles(options: Pick<InitCommandOptions, 'cwd' | 'ci' | 'a
 
   let ciWorkflowPath: string | null = null;
   if (options.ci) {
-    writeIfAllowed(workflow, options.advisory ? ADVISORY_CRXO_CI_WORKFLOW : DEFAULT_CRXO_CI_WORKFLOW);
+    writeIfAllowed(workflow, options.advisory ? advisoryWorkflow(options.cwd) : DEFAULT_CRXO_CI_WORKFLOW);
     ciWorkflowPath = workflow;
   }
 
@@ -232,18 +255,18 @@ export function executeInitCommand(options: InitCommandOptions): number {
     `Skipped: ${result.skippedFiles.length > 0 ? result.skippedFiles.join(', ') : 'None'}`,
     '',
     'Next steps:',
-    '  1. Review project details and add only supported declarations in crxo.config.json',
-    '  2. Run `npx @crxo/cli audit` to inspect local findings',
+    '  1. Check the project name in crxo.config.json',
+    '  2. Run `npx @crxo/cli` for your AI Trust Score',
     ...(result.ciWorkflowPath
       ? result.skippedFiles.includes(result.ciWorkflowPath)
         ? [`  3. Kept ${result.ciWorkflowPath} unchanged. Review its existing settings.`]
         : [
             `  3. Review and commit ${result.ciWorkflowPath}. Open a pull request to test it.`,
             options.advisory
-              ? '     This job reports findings without enforcing them or publishing. Existing checks still apply.'
+              ? '     It reports on every pull request. It never blocks a merge.'
               : '     Requires GitHub code scanning. Enforces audit and drift. A configured CRXO_CI_TOKEN enables publishing on successful main pushes.',
           ]
-      : ['  3. Run `npx @crxo/cli init --ci --advisory` for a read-only GitHub Actions review']),
+      : ['  3. Run `npx @crxo/cli init --ci --advisory` to check every pull request']),
     '',
   ];
 
