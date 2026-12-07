@@ -49,7 +49,7 @@ export async function guideFirstRun(options: {
     ...(destination
       ? [`[p] Get your score link. Sends this report to ${destination}, never your code. Anyone with the link can read it for 48 hours.`]
       : []),
-    '[c] Check every pull request. Adds one GitHub Actions file.',
+    '[c] Check every pull request. Adds a GitHub Actions workflow, .agentignore and crxo.config.json.',
     'Enter to finish. ',
   ].join('\n'))).trim().toLowerCase();
 

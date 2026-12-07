@@ -1,7 +1,16 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import { FullCommitSchema } from '@crxo/schema';
+
+/** Git holds no readable copy of a file the scan needs. A scan is whole or it stops here. */
+export class MissingGitObjectError extends Error {
+  constructor() {
+    super('Git cannot read every file in this commit: the clone is partial or sparse, or an object is damaged. ' +
+      'Fetch the missing files (git sparse-checkout disable) or scan a full clone.');
+  }
+}
 
 function git(cwd: string, args: string[], input?: string) {
   return execFileSync('git', ['--no-replace-objects', ...args], {
@@ -10,12 +19,49 @@ function git(cwd: string, args: string[], input?: string) {
   });
 }
 
+export function isRegularFile(fullPath: string): boolean {
+  try {
+    return fs.lstatSync(fullPath).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/** `git ls-files -v` records: a status letter, a space, the path. `?` is an untracked file. */
+function indexRecords(cwd: string, untracked: boolean): string[] {
+  return git(cwd, ['ls-files', '-v', '-z', '--cached', ...(untracked ? ['--others', '--exclude-standard'] : [])])
+    .toString('utf8').split('\0').filter(Boolean);
+}
+
+const withLetter = (records: string[], letters: string) =>
+  records.filter(record => letters.includes(record[0]!)).map(record => record.slice(2));
+
+/**
+ * Tracked files Git does not compare with the disk: skip-worktree (S, which a sparse
+ * checkout sets on the files it leaves out) and assume-unchanged (h, s). `git status`
+ * and `git diff` never report an edit to one of them.
+ */
+export function uncomparedFiles(cwd: string): string[] {
+  return withLetter(indexRecords(cwd, false), 'Ssh');
+}
+
 export function hasCleanCommit(cwd: string): boolean {
   try {
     git(cwd, ['rev-parse', '--verify', 'HEAD^{commit}']);
     if (git(cwd, ['rev-parse', '--show-prefix']).toString().trim()) return false;
     if (git(cwd, ['rev-parse', '--is-bare-repository']).toString().trim() === 'true') return true;
-    return git(cwd, ['status', '--porcelain=v1', '--untracked-files=normal']).length === 0;
+    if (git(cwd, ['status', '--porcelain=v1', '--untracked-files=normal']).length) return false;
+    // Status is blind to an uncompared file. One that is on disk may hold an edit, so read the working copy.
+    return !uncomparedFiles(cwd).some(file => isRegularFile(path.join(cwd, file)));
+  } catch {
+    return false;
+  }
+}
+
+/** False in a bare repository, where no working files stand in for a commit. */
+export function hasWorkTree(cwd: string): boolean {
+  try {
+    return git(cwd, ['rev-parse', '--is-inside-work-tree']).toString().trim() === 'true';
   } catch {
     return false;
   }
@@ -58,20 +104,25 @@ export interface WorkingOverlay {
 /**
  * What a working copy changes against HEAD, as seen from `cwd`. `tree` is HEAD's
  * tree for that folder. `files` are the paths to read from disk: tracked files
- * that differ from HEAD and untracked files Git does not ignore. Every other
- * file matches its blob in `tree`, so it never has to be opened.
+ * that differ from HEAD, untracked files Git does not ignore, and files on disk
+ * that Git does not compare. Every other file matches its blob in `tree`, so it
+ * never has to be opened.
  * Undefined when there is no commit yet or Git cannot answer.
  */
 export function workingChanges(cwd: string): { tree: string; files: string[] } | undefined {
   try {
     const prefix = git(cwd, ['rev-parse', '--show-prefix']).toString().trim().replace(/\/$/, '');
     const tree = FullCommitSchema.parse(git(cwd, ['rev-parse', '--verify', 'HEAD:' + prefix]).toString().trim());
-    const list = (args: string[]) => git(cwd, args).toString('utf8').split('\0').filter(Boolean);
+    const changed = git(cwd, ['diff', '--name-only', '-z', '--no-renames', '--relative', 'HEAD'])
+      .toString('utf8').split('\0').filter(Boolean);
+    const records = indexRecords(cwd, true);
     return {
       tree,
       files: [...new Set([
-        ...list(['diff', '--name-only', '-z', '--no-renames', '--relative', 'HEAD']),
-        ...list(['ls-files', '-z', '--others', '--exclude-standard']),
+        ...changed,
+        ...withLetter(records, '?'),
+        // The diff never lists an uncompared file. A file a sparse checkout left out is not on disk and stays with Git.
+        ...withLetter(records, 'Ssh').filter(file => isRegularFile(path.join(cwd, file))),
       ])],
     };
   } catch {
@@ -87,17 +138,23 @@ export function visitCommitFiles(
   cwd: string, tree: string, ignored: Set<string>, prepare: (relPath: string) => FilePlan,
   overlay?: WorkingOverlay,
 ) {
-  const records = new TextDecoder('utf-8', { fatal: true })
-    .decode(git(cwd, ['ls-tree', '-rlz', '--full-tree', tree])).split('\0');
+  let listing: Buffer;
+  try {
+    listing = git(cwd, ['ls-tree', '-rlz', '--full-tree', tree]);
+  } catch {
+    throw new MissingGitObjectError();
+  }
+  const records = new TextDecoder('utf-8', { fatal: true }).decode(listing).split('\0');
   const fromDisk = new Set(overlay?.files);
   let items: Array<{ file: string; oid?: string; size: number }> = [];
   for (const record of records) {
     if (!record) continue;
-    const match = /^(\d+) (\w+) ([0-9a-f]+) +(-|\d+)\t([\s\S]+)$/.exec(record);
+    const match = /^(\d+) (\w+) ([0-9a-f]+) +(-|\d+|BAD)\t([\s\S]+)$/.exec(record);
     if (!match) throw new Error('Unrecognized Git tree entry.');
     const [, mode, , oid, rawSize, file] = match;
     if (!file || !oid || !/^100(644|755)$/.test(mode!) || fromDisk.has(file)) continue;
-    items.push({ file, oid, size: Number(rawSize) });
+    // Git prints BAD as the size of a blob it does not hold. That only matters if the scan reads the file.
+    items.push({ file, oid, size: rawSize === 'BAD' ? -1 : Number(rawSize) });
   }
   if (overlay) {
     // Git lists a tree in byte order of the full path. Keep that order with the working files added.
@@ -112,22 +169,28 @@ export function visitCommitFiles(
     const wanted = [...new Set(batch.flatMap(e => e.oid ? [e.oid] : []))];
     const content = new Map<string, string>();
     if (wanted.length) {
-      const raw = git(cwd, ['cat-file', '--batch'], wanted.join('\n') + '\n');
+      let raw: Buffer;
+      try {
+        raw = git(cwd, ['cat-file', '--batch'], wanted.join('\n') + '\n');
+      } catch {
+        throw new MissingGitObjectError();
+      }
       let pos = 0;
       for (const oid of wanted) {
         const end = raw.indexOf(10, pos);
         const [actual, type, size] = raw.toString('ascii', pos, end).split(' ');
         const next = end + 1 + Number(size);
+        // A blob that is missing, cut short or altered is a file Git cannot serve.
         if (end < pos || actual !== oid || type !== 'blob' || !/^\d+$/.test(size ?? '') || raw[next] !== 10) {
-          throw new Error('Incomplete Git blob batch. The scan was stopped.');
+          throw new MissingGitObjectError();
         }
         const blob = raw.subarray(end + 1, next);
         const hash = createHash('sha1').update('blob ' + blob.length + '\0').update(blob).digest('hex');
-        if (hash !== oid) throw new Error('Git blob digest mismatch.');
+        if (hash !== oid) throw new MissingGitObjectError();
         content.set(oid, blob.toString('utf8'));
         pos = next + 1;
       }
-      if (pos !== raw.length) throw new Error('Unexpected Git blob batch response.');
+      if (pos !== raw.length) throw new MissingGitObjectError();
     }
     for (const e of batch) {
       e.plan.consume(e.text ?? content.get(e.oid!)!, e.size);
@@ -152,6 +215,7 @@ export function visitCommitFiles(
       continue;
     }
     const plan = prepare(file);
+    if (plan.maxBytes && size < 0) throw new MissingGitObjectError();
     if (!plan.maxBytes || size > plan.maxBytes) continue;
     queue({ oid, size, plan });
   }

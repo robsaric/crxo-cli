@@ -159,7 +159,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: robsaric/crxo-cli@4a0f5d0f1ada8ac599a88407404de5c5ff89d411
+      - uses: robsaric/crxo-cli@f8d5927586071301b52b46cffee463d0d260abe5
         with:
           expected: \${{ github.sha }}
           gate: report
