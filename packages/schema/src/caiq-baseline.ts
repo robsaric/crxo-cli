@@ -418,30 +418,21 @@ export function buildCaiqBaselineAnswers(params: {
   subprocessors: CaiqEvaluationSubprocessorInput[];
   mcpServers: CaiqEvaluationMcpInput[];
   commitSha: string;
+  /** Kept for source compatibility. A config file alone never establishes a policy. */
   hasDeclaredPolicies?: boolean;
+  policies?: { trainingOptOut?: boolean; zeroDataRetention?: boolean };
 }): CaiqBaselineAnswer[] {
   const findingsByRule = new Map(params.findings.map((f) => [f.ruleId, f]));
   const shortSha = params.commitSha.startsWith('REPLACE_WITH_')
     ? params.commitSha
     : params.commitSha.slice(0, 7);
-  const subprocessorList =
-    params.subprocessors.length > 0
-      ? params.subprocessors.map((s) => `${s.name} (${s.category})`).join(', ')
-      : 'no third-party AI SDKs detected';
-
-  const interpolate = (template: string) =>
-    template
-      .replaceAll('at commit {{commitSha}}', params.commitSha === 'unknown' ? 'in the working-copy scan' : 'at commit {{commitSha}}')
-      .replaceAll('{{commitSha}}', shortSha)
-      .replaceAll('{{subprocessorList}}', subprocessorList);
-
   return CSA_AI_CAIQ_V1_1_BASELINE.map((q) => {
     const mappedFindings = q.mappedCrxoRules
       .map((ruleId) => findingsByRule.get(ruleId))
       .filter((f): f is CaiqEvaluationFindingInput => Boolean(f));
 
     const allPassed =
-      mappedFindings.length > 0 && mappedFindings.every((finding) => finding.passed);
+      mappedFindings.length > 0 && mappedFindings.length === q.mappedCrxoRules.length && mappedFindings.every((finding) => finding.passed);
 
     const citations = new Set<string>();
     for (const f of mappedFindings) {
@@ -458,47 +449,38 @@ export function buildCaiqBaselineAnswers(params: {
       citations.add(params.commitSha === 'unknown' ? 'Working-copy scan' : `Commit ${shortSha}`);
     }
 
-    if (q.evidenceMode === 'POLICY_ONLY') {
-      const status =
-        params.hasDeclaredPolicies && (mappedFindings.length === 0 || allPassed)
-          ? 'DECLARED_POLICY'
-          : 'NEEDS_REMEDIATION';
-      const template = status === 'DECLARED_POLICY' ? q.passTemplate : q.missingEvidenceFallback;
+    const row = { questionId: q.questionId, domain: q.domain, question: q.question };
+    const policyKey = q.questionId === 'CAIQ-AI-02' ? 'trainingOptOut'
+      : q.questionId === 'CAIQ-AI-03' ? 'zeroDataRetention' : undefined;
+    const declaration = policyKey && params.policies?.[policyKey];
+    if (allPassed && typeof declaration === 'boolean') {
+      citations.add('crxo.config.json');
       return {
-        questionId: q.questionId,
-        domain: q.domain,
-        question: q.question,
-        answer: interpolate(template),
-        status,
-        citations: Array.from(citations),
+        ...row, citations: Array.from(citations), status: 'DECLARED_POLICY',
+        answer: `Configuration states ${policyKey}=${declaration}. Confirm the current policy, provider terms and account settings before reuse.`,
       };
     }
 
-    if (allPassed) {
-      const status =
-        q.evidenceMode === 'CODE_VERIFIABLE'
-          ? 'VERIFIED_IN_CODE'
-          : params.hasDeclaredPolicies
-            ? 'VERIFIED_IN_CODE'
-            : 'DECLARED_POLICY';
-
+    // Limit answers to actual observations. A template cannot prove contractual
+    // obligations or production behavior, even when every detector returned clean.
+    const observed = allPassed && q.evidenceMode === 'CODE_VERIFIABLE' &&
+      mappedFindings.every(f => f.evidenceFiles.length > 0 &&
+        !f.evidenceFiles.some(file => file.startsWith('crxo.config.json')));
+    if (observed) {
       return {
-        questionId: q.questionId,
-        domain: q.domain,
-        question: q.question,
-        answer: interpolate(q.passTemplate),
-        status,
-        citations: Array.from(citations),
+        ...row, citations: Array.from(citations), status: 'VERIFIED_IN_CODE',
+        answer: 'Repository observations only. Confirm applicability to production. ' +
+          mappedFindings.map(f => f.summary).join(' ').slice(0, 1100),
       };
     }
 
+    // Version 1 has no distinct unknown enum. Avoid inventing failures in prose.
+    const gaps = mappedFindings.filter(f => !f.passed).map(f => f.ruleId);
     return {
-      questionId: q.questionId,
-      domain: q.domain,
-      question: q.question,
-      answer: interpolate(q.missingEvidenceFallback),
-      status: 'NEEDS_REMEDIATION',
-      citations: Array.from(citations),
+      ...row, citations: Array.from(citations), status: 'NEEDS_REMEDIATION',
+      answer: gaps.length > 0
+        ? `Review ${gaps.join(', ')} and confirm the answer with the owner.`
+        : 'Needs owner input. The available evidence does not establish this answer.',
     };
   });
 }

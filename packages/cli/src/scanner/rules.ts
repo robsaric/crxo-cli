@@ -1,4 +1,5 @@
 import {
+  AI_SDK_SIGNATURES,
   CRXO_RULES_BY_ID,
   type CrxoRuleFinding,
   type DetectedMcpServer,
@@ -33,66 +34,7 @@ export interface RuleExecutionOutput {
   hasB2BSaasMarkers: boolean;
 }
 
-const AI_SDK_SIGNATURES: Array<{
-  pkg: string;
-  subprocessor: string;
-  publisher: string;
-  category: DetectedSubprocessor['category'];
-  ecosystem: 'npm' | 'pypi' | 'cargo';
-}> = [
-  { pkg: 'openai', subprocessor: 'OpenAI', publisher: 'OpenAI', category: 'llm_provider', ecosystem: 'npm' },
-  { pkg: '@ai-sdk/openai', subprocessor: 'OpenAI', publisher: 'OpenAI', category: 'llm_provider', ecosystem: 'npm' },
-  { pkg: '@anthropic-ai/sdk', subprocessor: 'Anthropic', publisher: 'Anthropic', category: 'llm_provider', ecosystem: 'npm' },
-  { pkg: '@ai-sdk/anthropic', subprocessor: 'Anthropic', publisher: 'Anthropic', category: 'llm_provider', ecosystem: 'npm' },
-  { pkg: 'anthropic', subprocessor: 'Anthropic', publisher: 'Anthropic', category: 'llm_provider', ecosystem: 'pypi' },
-  { pkg: '@google/genai', subprocessor: 'Google Gemini API', publisher: 'Google', category: 'llm_provider', ecosystem: 'npm' },
-  { pkg: '@google/generative-ai', subprocessor: 'Google Gemini API', publisher: 'Google', category: 'llm_provider', ecosystem: 'npm' },
-  { pkg: '@ai-sdk/google', subprocessor: 'Google Gemini API', publisher: 'Google', category: 'llm_provider', ecosystem: 'npm' },
-  { pkg: '@google-cloud/vertexai', subprocessor: 'Google Vertex AI', publisher: 'Google Cloud', category: 'llm_provider', ecosystem: 'npm' },
-  { pkg: '@ai-sdk/vertex', subprocessor: 'Google Vertex AI', publisher: 'Google Cloud', category: 'llm_provider', ecosystem: 'npm' },
-  { pkg: '@aws-sdk/client-bedrock-runtime', subprocessor: 'AWS Bedrock', publisher: 'Amazon Web Services', category: 'llm_provider', ecosystem: 'npm' },
-  { pkg: '@ai-sdk/bedrock', subprocessor: 'AWS Bedrock', publisher: 'Amazon Web Services', category: 'llm_provider', ecosystem: 'npm' },
-  { pkg: 'ai', subprocessor: 'Vercel AI SDK', publisher: 'Vercel', category: 'llm_provider', ecosystem: 'npm' },
-  { pkg: 'langchain', subprocessor: 'LangChain', publisher: 'LangChain', category: 'llm_provider', ecosystem: 'npm' },
-  { pkg: '@langchain/core', subprocessor: 'LangChain', publisher: 'LangChain', category: 'llm_provider', ecosystem: 'npm' },
-  { pkg: '@langchain/openai', subprocessor: 'OpenAI', publisher: 'OpenAI', category: 'llm_provider', ecosystem: 'npm' },
-  { pkg: 'langgraph', subprocessor: 'LangGraph', publisher: 'LangChain', category: 'llm_provider', ecosystem: 'pypi' },
-  { pkg: 'llamaindex', subprocessor: 'LlamaIndex', publisher: 'LlamaIndex', category: 'llm_provider', ecosystem: 'npm' },
-  { pkg: 'llama-index', subprocessor: 'LlamaIndex', publisher: 'LlamaIndex', category: 'llm_provider', ecosystem: 'pypi' },
-  { pkg: '@mistralai/mistralai', subprocessor: 'Mistral AI', publisher: 'Mistral AI', category: 'llm_provider', ecosystem: 'npm' },
-  { pkg: 'mistralai', subprocessor: 'Mistral AI', publisher: 'Mistral AI', category: 'llm_provider', ecosystem: 'pypi' },
-  { pkg: 'cohere-ai', subprocessor: 'Cohere', publisher: 'Cohere', category: 'llm_provider', ecosystem: 'npm' },
-  { pkg: 'groq-sdk', subprocessor: 'Groq', publisher: 'Groq', category: 'llm_provider', ecosystem: 'npm' },
-  { pkg: 'ollama', subprocessor: 'Ollama (Local Runtime)', publisher: 'Ollama', category: 'llm_provider', ecosystem: 'npm' },
-  { pkg: 'crewai', subprocessor: 'CrewAI', publisher: 'CrewAI', category: 'llm_provider', ecosystem: 'pypi' },
-  { pkg: 'autogen', subprocessor: 'AutoGen', publisher: 'Microsoft', category: 'llm_provider', ecosystem: 'pypi' },
-  { pkg: 'pydantic-ai', subprocessor: 'PydanticAI', publisher: 'Pydantic', category: 'llm_provider', ecosystem: 'pypi' },
-  { pkg: 'google-genai', subprocessor: 'Google Gemini API', publisher: 'Google', category: 'llm_provider', ecosystem: 'pypi' },
-  { pkg: 'google-cloud-aiplatform', subprocessor: 'Google Vertex AI', publisher: 'Google Cloud', category: 'llm_provider', ecosystem: 'pypi' },
-  { pkg: 'litellm', subprocessor: 'LiteLLM', publisher: 'BerriAI', category: 'llm_provider', ecosystem: 'pypi' },
-  { pkg: 'langchain-openai', subprocessor: 'OpenAI', publisher: 'OpenAI', category: 'llm_provider', ecosystem: 'pypi' },
-  { pkg: 'langchain-anthropic', subprocessor: 'Anthropic', publisher: 'Anthropic', category: 'llm_provider', ecosystem: 'pypi' },
-  { pkg: 'langchain-google-genai', subprocessor: 'Google Gemini API', publisher: 'Google', category: 'llm_provider', ecosystem: 'pypi' },
-  { pkg: 'cohere', subprocessor: 'Cohere', publisher: 'Cohere', category: 'llm_provider', ecosystem: 'pypi' },
-  { pkg: 'groq', subprocessor: 'Groq', publisher: 'Groq', category: 'llm_provider', ecosystem: 'pypi' },
-  { pkg: 'together', subprocessor: 'Together AI', publisher: 'Together AI', category: 'llm_provider', ecosystem: 'pypi' },
-  { pkg: 'instructor', subprocessor: 'Instructor', publisher: 'Instructor', category: 'llm_provider', ecosystem: 'pypi' },
-  { pkg: 'dspy-ai', subprocessor: 'DSPy', publisher: 'Stanford NLP', category: 'llm_provider', ecosystem: 'pypi' },
-  { pkg: 'dspy', subprocessor: 'DSPy', publisher: 'Stanford NLP', category: 'llm_provider', ecosystem: 'pypi' },
-  { pkg: 'openai-agents', subprocessor: 'OpenAI Agents SDK', publisher: 'OpenAI', category: 'llm_provider', ecosystem: 'pypi' },
-  { pkg: 'smolagents', subprocessor: 'Smolagents', publisher: 'Hugging Face', category: 'llm_provider', ecosystem: 'pypi' },
-  { pkg: 'mcp', subprocessor: 'MCP SDK', publisher: 'Anthropic', category: 'llm_provider', ecosystem: 'pypi' },
-  { pkg: 'fastmcp', subprocessor: 'FastMCP', publisher: 'Prefect', category: 'llm_provider', ecosystem: 'pypi' },
-  { pkg: 'async-openai', subprocessor: 'OpenAI', publisher: 'OpenAI', category: 'llm_provider', ecosystem: 'cargo' },
-  { pkg: 'openai-api-rs', subprocessor: 'OpenAI', publisher: 'OpenAI', category: 'llm_provider', ecosystem: 'cargo' },
-  { pkg: 'rig-core', subprocessor: 'Rig (Rust Agent Framework)', publisher: 'Playgrounds Analytics', category: 'llm_provider', ecosystem: 'cargo' },
-  { pkg: 'clust', subprocessor: 'Anthropic', publisher: 'Anthropic', category: 'llm_provider', ecosystem: 'cargo' },
-  { pkg: 'anthropic-sdk-rust', subprocessor: 'Anthropic', publisher: 'Anthropic', category: 'llm_provider', ecosystem: 'cargo' },
-  { pkg: 'aws-sdk-bedrockruntime', subprocessor: 'AWS Bedrock', publisher: 'Amazon Web Services', category: 'llm_provider', ecosystem: 'cargo' },
-  { pkg: 'candle-core', subprocessor: 'Hugging Face Candle', publisher: 'Hugging Face', category: 'llm_provider', ecosystem: 'cargo' },
-  { pkg: 'ort', subprocessor: 'ONNX Runtime', publisher: 'Microsoft', category: 'llm_provider', ecosystem: 'cargo' },
-  { pkg: 'rmcp', subprocessor: 'Rust MCP SDK (rmcp)', publisher: 'Model Context Protocol', category: 'llm_provider', ecosystem: 'cargo' },
-];
+
 
 const VECTOR_SIGNATURES: Array<{ pkg: string; name: string; publisher: string }> = [
   { pkg: '@pinecone-database/pinecone', name: 'Pinecone', publisher: 'Pinecone' },
@@ -380,20 +322,14 @@ export function runAllCrxoRules(ctx: ScannedRepoContext): RuleExecutionOutput {
     const existing = subprocessorMap.get(key);
     if (existing) return;
 
-    const zdrVerified =
-      disclosure?.zeroDataRetentionVerified ??
-      (category === 'llm_provider' && ctx.crxoConfig?.llmPolicies?.zeroDataRetention === true);
-    const trainingOptOutVerified =
-      disclosure?.trainingOptOutVerified ??
-      (category === 'llm_provider' && ctx.crxoConfig?.llmPolicies?.trainingOptOut === true);
-
     subprocessorMap.set(key, {
       name,
       category,
       packageOrEndpoint,
       declaredRegion: disclosure?.declaredRegion ?? defaultRegion,
-      zeroDataRetentionVerified: Boolean(zdrVerified),
-      trainingOptOutVerified: Boolean(trainingOptOutVerified),
+      // Disclosure fields are supplier statements. They cannot verify provider settings.
+      zeroDataRetentionVerified: false,
+      trainingOptOutVerified: false,
     });
   };
 
@@ -444,7 +380,7 @@ export function runAllCrxoRules(ctx: ScannedRepoContext): RuleExecutionOutput {
     caiqControlId: CRXO_RULES_BY_ID['CRXO-001'].caiqControlId,
     severity: 'pass',
     passed: true,
-    evidenceFiles: dedupe(sdkEvidence.length > 0 ? sdkEvidence : ctx.packageJsonFiles.map(p => p.relPath)),
+    evidenceFiles: dedupe(sdkEvidence),
     summary:
       detectedSdks.length > 0
         ? `Detected ${detectedSdks.length} AI/LLM SDK dependencies: ${dedupe(detectedSdks.map((s) => s.name)).join(', ')}.`
@@ -529,21 +465,25 @@ export function runAllCrxoRules(ctx: ScannedRepoContext): RuleExecutionOutput {
     const openAiCallRegex = /(?:chat\.completions\.create|responses\.create)\s*\(/g;
     let m: RegExpExecArray | null;
     while ((m = openAiCallRegex.exec(file.content)) !== null) {
-      const windowSlice = file.content.slice(m.index, m.index + 600);
+      // A flag on a later invocation cannot support this one. Stay
+      // conservative for nested calls and dynamic argument construction.
+      const windowSlice = file.content.slice(m.index, m.index + 600).split(')', 1)[0] ?? '';
       if (!/\bstore\s*:\s*false\b|\bstore\s*=\s*False\b/.test(windowSlice)) {
         openAiCallMissingStore.push(`${file.relPath}:${findLineNumber(file.content, m.index)}`);
       }
     }
   }
 
-  const configZdrDeclared = ctx.crxoConfig?.llmPolicies?.zeroDataRetention === true;
-  if (configZdrDeclared) {
-    zdrEvidence.push('crxo.config.json');
-  }
+  // Keep explicit declarations distinct from detector results, including when
+  // the declaration conflicts with code. These fixed boolean citations are
+  // compared across scans without exporting arbitrary configuration values.
+  const declaration = (key: 'zeroDataRetention' | 'trainingOptOut'): string[] => {
+    const value = ctx.crxoConfig?.llmPolicies?.[key];
+    return typeof value === 'boolean' ? [`crxo.config.json (declared ${key}=${value})`] : [];
+  };
   const hasOpenAiSdk = deps.has('openai') || deps.has('@ai-sdk/openai');
   const crxo003Passed =
-    configZdrDeclared ||
-    (openAiCallMissingStore.length === 0 && (!hasOpenAiSdk || hasZdrCodeFlag));
+    openAiCallMissingStore.length === 0 && (!hasOpenAiSdk || hasZdrCodeFlag);
 
   findings.push({
     ruleId: 'CRXO-003',
@@ -551,12 +491,12 @@ export function runAllCrxoRules(ctx: ScannedRepoContext): RuleExecutionOutput {
     caiqControlId: CRXO_RULES_BY_ID['CRXO-003'].caiqControlId,
     severity: crxo003Passed ? 'pass' : 'warning',
     passed: crxo003Passed,
-    evidenceFiles: dedupe(crxo003Passed ? zdrEvidence : openAiCallMissingStore),
+    evidenceFiles: dedupe([...declaration('zeroDataRetention'), ...(crxo003Passed ? zdrEvidence : openAiCallMissingStore)]),
     summary: crxo003Passed
-      ? configZdrDeclared || hasZdrCodeFlag
-        ? 'Zero-Data-Retention / non-storage configuration verified across LLM client config and crxo.config.json.'
-        : 'No OpenAI persistence risks detected.'
-      : 'OpenAI SDK or inference calls detected without explicit store: false or crxo.config.json ZDR declaration.',
+      ? hasZdrCodeFlag
+        ? 'A non-storage configuration pattern was found. Confirm provider retention separately.'
+        : 'No matching OpenAI persistence issue detected. Provider retention remains unknown.'
+      : 'OpenAI SDK or inference call detected without a matching non-storage flag. Review the call and provider terms.',
     remediation: crxo003Passed ? undefined : CRXO_RULES_BY_ID['CRXO-003'].remediation,
   });
 
@@ -588,15 +528,9 @@ export function runAllCrxoRules(ctx: ScannedRepoContext): RuleExecutionOutput {
     caiqControlId: CRXO_RULES_BY_ID['CRXO-004'].caiqControlId,
     severity: crxo004Passed ? 'pass' : 'blocker',
     passed: crxo004Passed,
-    evidenceFiles: dedupe(
-      crxo004Passed
-        ? ctx.crxoConfig
-          ? ['crxo.config.json']
-          : ['package.json']
-        : proxyOrDumpEvidence,
-    ),
+    evidenceFiles: dedupe([...declaration('trainingOptOut'), ...proxyOrDumpEvidence]),
     summary: crxo004Passed
-      ? 'No consumer LLM proxy endpoints or unredacted prompt file dumps detected; commercial API training opt-out posture holds.'
+      ? 'No matching proxy or prompt dump issue detected. Confirm training terms separately.'
       : `Detected ${proxyOrDumpEvidence.length} consumer proxy, prompt dump, or training opt-out violation(s).`,
     remediation: crxo004Passed ? undefined : CRXO_RULES_BY_ID['CRXO-004'].remediation,
   });

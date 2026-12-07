@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { toCycloneDxBom } from '@crxo/schema';
+import { hasAiEvidence, toCycloneDxBom } from '@crxo/schema';
 import { renderAiTrustMarkdown, runDeterministicAudit } from '../scanner';
 import { CLI_VERSION } from '../scanner/bom';
 
@@ -31,6 +31,11 @@ export async function executePublishCommand(options: PublishCommandOptions): Pro
     withSarifPath: options.withSarifPath,
   });
 
+  if (!hasAiEvidence(audit.manifest)) {
+    process.stderr.write('Insufficient AI evidence. The hosted report was not updated. Review its previous revision before sharing.\n');
+    return 1;
+  }
+
   const crxoDir = path.join(options.cwd, '.crxo');
   fs.mkdirSync(crxoDir, { recursive: true });
   fs.writeFileSync(
@@ -54,6 +59,7 @@ export async function executePublishCommand(options: PublishCommandOptions): Pro
 
   const response = await fetch(endpoint, {
     method: 'POST',
+    redirect: 'error',
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${ciToken}`,

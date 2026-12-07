@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { hasAiEvidence } from './evidence';
+export { hasAiEvidence, AI_SDK_SIGNATURES } from './evidence';
 export * from './rules-catalog';
 export * from './caiq-baseline';
 export * from './scorecard-2027';
@@ -219,11 +221,13 @@ export type AiTrustManifest = z.infer<typeof InternalManifestSchema>;
 export function toCycloneDxBom(manifest: AiTrustManifest) {
   const parsed = CycloneDxAiBomSchema.parse(manifest);
   const { crxo, ...bom } = parsed;
+  const scoped = hasAiEvidence(parsed);
   const aiAssistantVerification = {
     schemaVersion: '1.0.0',
-    safeToEvaluate: crxo.postureSummary.blockersCount === 0,
+    safeToEvaluate: scoped && crxo.provenance?.source === 'git-commit' && crxo.postureSummary.blockersCount === 0,
+    scoreStatus: scoped ? 'configuration_checks' : 'insufficient_ai_evidence',
     sourceCodeUploaded: false,
-    readinessScore: crxo.postureSummary.readinessScore,
+    readinessScore: scoped ? crxo.postureSummary.readinessScore : null,
     blockersCount: crxo.postureSummary.blockersCount,
     warningsCount: crxo.postureSummary.warningsCount,
     trainingOptOutDeclared: crxo.postureSummary.allLlmProvidersTrainingOptOut,

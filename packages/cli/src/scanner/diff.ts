@@ -1,7 +1,7 @@
 import { CRXO_RULES_BY_ID, type AiTrustManifest, type CrxoRuleId } from '@crxo/schema';
 
 export interface ManifestFieldChange {
-  category: 'model' | 'subprocessor' | 'mcp_server' | 'rule';
+  category: 'model' | 'subprocessor' | 'mcp_server' | 'policy' | 'rule';
   changeType: 'added' | 'removed' | 'changed' | 'regressed' | 'resolved';
   item: string;
   detail: string;
@@ -113,12 +113,33 @@ export function diffAiTrustManifests(
     }
   }
 
-  // 3. MCP Server & Agent Tool Permission Drift (MCP-01 / MCP-02 / MCP-03)
-  const baseMcp = new Map(base.crxo.mcpServers.map((m) => [m.serverName, m]));
-  const currMcp = new Map(current.crxo.mcpServers.map((m) => [m.serverName, m]));
+  // Compare the specific declarations, even if both scans have the same
+  // rule result. Unknown is distinct from both true and false.
+  for (const [ruleId, key, control] of [
+    ['CRXO-003', 'zeroDataRetention', 'DSP-04'],
+    ['CRXO-004', 'trainingOptOut', 'DSP-05'],
+  ] as const) {
+    const value = (manifest: AiTrustManifest) =>
+      manifest.crxo.findings.find(f => f.ruleId === ruleId)?.evidenceFiles
+        .find(citation => citation.startsWith(`crxo.config.json (declared ${key}=`));
+    if (value(base) !== value(current)) {
+      changes.push({
+        category: 'policy', changeType: 'changed', item: ruleId,
+        detail: `The ${key} declaration changed. Recheck affected provider terms.`,
+        caiqControlId: control,
+      });
+    }
+  }
 
-  for (const [name, srv] of currMcp.entries()) {
-    const prev = baseMcp.get(name);
+  // 3. MCP Server & Agent Tool Permission Drift (MCP-01 / MCP-02 / MCP-03)
+  const serverKey = (s: AiTrustManifest['crxo']['mcpServers'][number]) =>
+    JSON.stringify([s.configFile, s.serverName]);
+  const baseMcp = new Map(base.crxo.mcpServers.map((s) => [serverKey(s), s]));
+  const currMcp = new Map(current.crxo.mcpServers.map((s) => [serverKey(s), s]));
+
+  for (const [key, srv] of currMcp.entries()) {
+    const name = srv.serverName;
+    const prev = baseMcp.get(key);
     if (!prev) {
       changes.push({
         category: 'mcp_server',
@@ -128,6 +149,14 @@ export function diffAiTrustManifests(
         caiqControlId: srv.versionPinned ? 'MCP-01' : 'MCP-02',
       });
       continue;
+    }
+    if (prev.transport !== srv.transport || prev.commandOrUrl !== srv.commandOrUrl ||
+        JSON.stringify([...prev.envVarsReferenced].sort()) !== JSON.stringify([...srv.envVarsReferenced].sort())) {
+      changes.push({
+        category: 'mcp_server', changeType: 'changed', item: name,
+        detail: 'An MCP transport, command, endpoint origin or referenced environment key changed. Review tool access.',
+        caiqControlId: 'MCP-01',
+      });
     }
     if (prev.versionPinned !== srv.versionPinned) {
       changes.push({
@@ -149,8 +178,8 @@ export function diffAiTrustManifests(
     }
   }
 
-  for (const [name] of baseMcp.entries()) {
-    if (!currMcp.has(name)) {
+  for (const [key, { serverName: name }] of baseMcp.entries()) {
+    if (!currMcp.has(key)) {
       changes.push({
         category: 'mcp_server',
         changeType: 'removed',
@@ -161,7 +190,7 @@ export function diffAiTrustManifests(
     }
   }
 
-  // 4. Deterministic Rule Posture Transitions (CRXO-001..CRXO-020)
+  // 4. Deterministic Rule Posture Transitions
   const baseRules = new Map(base.crxo.findings.map((f) => [f.ruleId, f]));
   for (const currFinding of current.crxo.findings) {
     const prevFinding = baseRules.get(currFinding.ruleId);
@@ -183,8 +212,8 @@ export function diffAiTrustManifests(
   const hasRegressions = changes.some((c) => c.changeType === 'regressed');
 
   const summary = !hasDrift
-    ? `Zero AI evidence drift detected since commit ${base.crxo.commitSha.slice(0, 7)}. All buyer claims remain current.`
-    : `${changes.length} evidence change(s) detected (${base.crxo.commitSha.slice(0, 7)} -> ${current.crxo.commitSha.slice(0, 7)}); ${impactedCaiqControls.length} buyer security control(s) (${impactedCaiqControls.join(', ')}) need fresh review.`;
+    ? `No changes detected in the compared fields since ${base.crxo.commitSha.slice(0, 7)}. Confirm runtime and policy changes separately.`
+    : `${changes.length} evidence change(s) detected (${base.crxo.commitSha.slice(0, 7)} -> ${current.crxo.commitSha.slice(0, 7)}). ${impactedCaiqControls.length} buyer security control(s) (${impactedCaiqControls.join(', ')}) need fresh review.`;
 
   return {
     baseCommitSha: base.crxo.commitSha,

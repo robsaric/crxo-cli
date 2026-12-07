@@ -1,11 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_AGENTIGNORE_TEMPLATE } from '@crxo/skill';
+import { CLI_VERSION } from '../scanner/bom';
 import { slugifyProject } from '../scanner/files';
 
 export interface InitCommandOptions {
   cwd: string;
   ci: boolean;
+  advisory?: boolean;
   force: boolean;
   json: boolean;
 }
@@ -16,6 +18,7 @@ export interface InitCommandResult {
   ciWorkflowPath: string | null;
 }
 
+const REVIEW_PATH = '.github/workflows/crxo-review.yml';
 const GITHUB_WORKFLOW_REL_PATH = '.github/workflows/crxo-ai-trust.yml';
 
 function inferProjectIdentity(cwd: string): { organizationName: string; projectSlug: string } {
@@ -48,21 +51,7 @@ function renderDefaultCrxoConfig(cwd: string): string {
       {
         organizationName,
         projectSlug,
-        dataResidency: {
-          primaryRegion: 'us-east-1',
-          aiInferenceRegion: 'us',
-        },
-        llmPolicies: {
-          zeroDataRetention: true,
-          trainingOptOut: true,
-          commercialApiOnly: true,
-          promptLoggingRedacted: true,
-        },
-        dataDisposal: {
-          ephemeralPreviewTtlHours: 48,
-          customerDeletionSlaDays: 30,
-          cascadeDeleteEnabled: true,
-        },
+        // Policy and residency fields stay absent until supplied by the project owner.
         mcpAllowlist: [],
       },
       null,
@@ -71,6 +60,8 @@ function renderDefaultCrxoConfig(cwd: string): string {
   );
 }
 
+// Keep the existing job name for branch protection. A stored buyer baseline
+// remains authoritative. Without one, compare committed trees instead.
 export const DEFAULT_CRXO_CI_WORKFLOW = `name: CRXO AI Execution & Procurement Verification
 
 on:
@@ -84,39 +75,107 @@ permissions:
 
 jobs:
   crxo-audit:
+    if: github.event_name != 'push' || !github.event.deleted
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           fetch-depth: 0
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
-          node-version: '20'
-
-      - name: Run deterministic CRXO audit and export SARIF 2.1.0
-        run: npx --yes @crxo/cli@latest audit --sarif-out .crxo/crxo.sarif
-
-      - name: Upload CRXO SARIF to GitHub Code Scanning
-        if: always()
-        uses: github/codeql-action/upload-sarif@v3
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install the matching CLI outside the checkout
+        working-directory: \${{ runner.temp }}
+        run: |
+          npm install --prefix "$RUNNER_TEMP/crxo" --ignore-scripts --no-audit --no-fund --no-save @crxo/cli@${CLI_VERSION}
+          echo "$RUNNER_TEMP/crxo/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Audit and enforce blocking findings
+        id: audit
+        run: |
+          for file in .crxo .crxo/ai-trust.json .crxo/crxo.sarif AI-TRUST.md; do
+            if [ -L "$file" ]; then echo "Refusing linked output $file"; exit 2; fi
+          done
+          rm -f .crxo/crxo.sarif
+          status=0
+          crxo audit --commit "$GITHUB_SHA" --sarif-out .crxo/crxo.sarif || status=$?
+          test -s .crxo/crxo.sarif
+          echo 'scanned=true' >> "$GITHUB_OUTPUT"
+          exit "$status"
+      - name: Upload SARIF to GitHub code scanning
+        if: "!cancelled() && steps.audit.outputs.scanned == 'true'"
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934
         with:
           sarif_file: .crxo/crxo.sarif
-
-      - name: Check AI posture drift on pull requests
-        if: github.event_name == 'pull_request' && hashFiles('.crxo/ai-trust.json') != ''
-        run: npx --yes @crxo/cli@latest diff --base origin/\${{ github.base_ref }} --fail-on-drift
-
-      - name: Publish verified manifest to crxo.com/trust (optional paid workspace)
-        if: github.event_name == 'push' && env.CRXO_CI_TOKEN != ''
+      - name: Review buyer answers and enforce drift
+        if: "!cancelled() && steps.audit.outputs.scanned == 'true' && github.event_name == 'pull_request'"
+        env:
+          BASE: \${{ github.event.pull_request.base.sha }}
+        run: |
+          if git cat-file -e "$BASE:.crxo/ai-trust.json" 2>/dev/null; then
+            echo 'Enforcing the saved buyer baseline. The summary below compares code revisions.' >> "$GITHUB_STEP_SUMMARY"
+            crxo review --expected "$GITHUB_SHA" --base "$BASE" --gate report >> "$GITHUB_STEP_SUMMARY"
+            git show "$BASE:.crxo/ai-trust.json" > "$RUNNER_TEMP/baseline.json"
+            crxo diff --base "$RUNNER_TEMP/baseline.json" --target .crxo/ai-trust.json --fail-on-drift
+          else
+            crxo review --expected "$GITHUB_SHA" --base "$BASE" --gate changes >> "$GITHUB_STEP_SUMMARY"
+          fi
+      # Optional paid update after a successful main push. This identifies a commit,
+      # not a deployment. Omit the secret to keep all CRXO reporting local to CI.
+      - name: Update the hosted report if configured
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           CRXO_CI_TOKEN: \${{ secrets.CRXO_CI_TOKEN }}
-        run: npx --yes @crxo/cli@latest publish --token "$CRXO_CI_TOKEN"
+        run: |
+          if [ -n "$CRXO_CI_TOKEN" ]; then
+            crxo publish
+          else
+            echo "No CRXO_CI_TOKEN configured. Skipping publication."
+          fi
 `;
 
-export function runInitFiles(options: Pick<InitCommandOptions, 'cwd' | 'ci' | 'force'>): InitCommandResult {
+export const ADVISORY_CRXO_CI_WORKFLOW = `name: CRXO AI release review
+
+on:
+  pull_request:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    if: github.event_name != 'push' || (!github.event.deleted && github.ref_name == github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: robsaric/crxo-cli@755ae968fd179e62de4adcfb4e86c61212e0c749
+        with:
+          expected: \${{ github.sha }}
+          gate: report
+`;
+
+export function runInitFiles(options: Pick<InitCommandOptions, 'cwd' | 'ci' | 'advisory' | 'force'>): InitCommandResult {
+  if (options.advisory && !options.ci) throw new Error('Use init --ci --advisory together.');
+  const workflow = options.advisory ? REVIEW_PATH : GITHUB_WORKFLOW_REL_PATH;
+  const files = ['.agentignore', 'crxo.config.json', ...(options.ci ? [workflow] : [])];
+  // Never follow links into a different project, even with explicit overwrite.
+  for (const file of files) {
+    let current = options.cwd;
+    for (const part of file.split('/')) {
+      current = path.join(current, part);
+      const stat = fs.lstatSync(current, { throwIfNoEntry: false });
+      if (stat?.isSymbolicLink()) throw new Error('Refusing to scaffold through a symbolic link: ' + file);
+    }
+  }
   const writtenFiles: string[] = [];
   const skippedFiles: string[] = [];
 
@@ -127,7 +186,7 @@ export function runInitFiles(options: Pick<InitCommandOptions, 'cwd' | 'ci' | 'f
       return;
     }
     fs.mkdirSync(path.dirname(absPath), { recursive: true });
-    fs.writeFileSync(absPath, content, 'utf8');
+    fs.writeFileSync(absPath, content, { encoding: 'utf8', flag: options.force ? 'w' : 'wx' });
     writtenFiles.push(relPath);
   };
 
@@ -136,8 +195,8 @@ export function runInitFiles(options: Pick<InitCommandOptions, 'cwd' | 'ci' | 'f
 
   let ciWorkflowPath: string | null = null;
   if (options.ci) {
-    writeIfAllowed(GITHUB_WORKFLOW_REL_PATH, DEFAULT_CRXO_CI_WORKFLOW);
-    ciWorkflowPath = GITHUB_WORKFLOW_REL_PATH;
+    writeIfAllowed(workflow, options.advisory ? ADVISORY_CRXO_CI_WORKFLOW : DEFAULT_CRXO_CI_WORKFLOW);
+    ciWorkflowPath = workflow;
   }
 
   return { writtenFiles, skippedFiles, ciWorkflowPath };
@@ -154,7 +213,7 @@ export function executeInitCommand(options: InitCommandOptions): number {
           nextSteps: [
             'npx @crxo/cli audit',
             ...(result.ciWorkflowPath
-              ? ['git add .agentignore crxo.config.json .github/workflows/crxo-ai-trust.yml']
+              ? [`git add .agentignore crxo.config.json ${result.ciWorkflowPath}`]
               : ['npx @crxo/cli init --ci']),
           ],
         },
@@ -173,11 +232,18 @@ export function executeInitCommand(options: InitCommandOptions): number {
     `Skipped: ${result.skippedFiles.length > 0 ? result.skippedFiles.join(', ') : 'None'}`,
     '',
     'Next steps:',
-    '  1. Review declared ZDR & residency flags in crxo.config.json',
-    '  2. Run `npx @crxo/cli audit` to verify your 0-100 AI Security Score',
-    ...(options.ci
-      ? ['  3. Commit .github/workflows/crxo-ai-trust.yml to enforce deterministic AI checks + SARIF on every PR']
-      : ['  3. Run `npx @crxo/cli init --ci` to add the GitHub Actions SARIF + drift workflow']),
+    '  1. Review project details and add only supported declarations in crxo.config.json',
+    '  2. Run `npx @crxo/cli audit` to inspect local findings',
+    ...(result.ciWorkflowPath
+      ? result.skippedFiles.includes(result.ciWorkflowPath)
+        ? [`  3. Kept ${result.ciWorkflowPath} unchanged. Review its existing settings.`]
+        : [
+            `  3. Review and commit ${result.ciWorkflowPath}. Open a pull request to test it.`,
+            options.advisory
+              ? '     This job reports findings without enforcing them or publishing. Existing checks still apply.'
+              : '     Requires GitHub code scanning. Enforces audit and drift. A configured CRXO_CI_TOKEN enables publishing on successful main pushes.',
+          ]
+      : ['  3. Run `npx @crxo/cli init --ci --advisory` for a read-only GitHub Actions review']),
     '',
   ];
 

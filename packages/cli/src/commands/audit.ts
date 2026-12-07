@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { commitEvidenceLabel, toCycloneDxBom, type AiTrustManifest } from '@crxo/schema';
+import { hasAiEvidence, commitEvidenceLabel, toCycloneDxBom, type AiTrustManifest } from '@crxo/schema';
 import {
   buildScorecard2027FromManifest,
   renderAiTrustMarkdown,
@@ -24,6 +24,7 @@ export interface AuditCommandOptions {
   withPromptfooPath?: string;
   withSarifPath?: string;
   writeOutputs: boolean;
+  compact?: boolean;
   onManifest?: (manifest: AiTrustManifest) => void;
 }
 
@@ -129,6 +130,32 @@ export function executeAuditCommand(options: AuditCommandOptions): number {
 
   const { crxo } = result.manifest;
 
+  if (options.compact) {
+    const scoped = hasAiEvidence(result.manifest);
+    const { readinessScore, blockersCount, warningsCount } = crxo.postureSummary;
+    const providers = [...new Set(crxo.subprocessors.map(p => p.name.replace(/[^a-zA-Z0-9 .()_/-]/g, '?')))];
+    const priorities = crxo.findings.filter(f => !f.passed)
+      .sort((a, b) => Number(b.severity === 'blocker') - Number(a.severity === 'blocker'));
+    process.stdout.write([
+      '',
+      'CRXO | Local AI configuration review',
+      commitEvidenceLabel(result.manifest),
+      scoped
+        ? `Configuration score  ${readinessScore}/100`
+        : 'Score unavailable. No supported AI SDK, model or MCP server was detected.',
+      ...(providers.length ? [`References          ${providers.slice(0, 4).join(', ')}${providers.length > 4 ? ' and more' : ''}`] : []),
+      `MCP servers         ${crxo.mcpServers.length}`,
+      `Checks              ${blockersCount} blocking, ${warningsCount} warnings`,
+      'Confirm actual deployment and provider terms separately.',
+      '',
+      ...priorities.slice(0, 2).map(f => `${f.ruleId}  ${f.remediation || f.summary}`),
+      ...(options.writeOutputs ? ['Local reports saved in AI-TRUST.md and .crxo/ai-trust.json.'] : []),
+      'Run npx @crxo/cli audit for all findings without prompts.',
+      '',
+    ].join('\n'));
+    return blockersCount > 0 ? 1 : 0;
+  }
+
   const lines: string[] = [
     '',
     `CRXO v${CLI_VERSION} - Deterministic AI Procurement & CycloneDX 1.7 AI-BOM Audit`,
@@ -139,7 +166,7 @@ export function executeAuditCommand(options: AuditCommandOptions): number {
   ];
 
   for (const f of crxo.findings) {
-    const status = f.passed ? 'PASS' : f.severity.toUpperCase();
+    const status = f.passed ? 'NO FLAG' : f.severity.toUpperCase();
     lines.push(
       `${padRight(f.ruleId, 10)} ${padRight(f.caiqControlId, 24)} ${padRight(status, 10)} ${f.summary}`,
     );
@@ -147,7 +174,11 @@ export function executeAuditCommand(options: AuditCommandOptions): number {
 
   lines.push(
     '----------------------------------------------------------------------------------------------------',
-    `Score: ${crxo.postureSummary.readinessScore}/100 | Passed: ${crxo.postureSummary.passedCount}/${crxo.findings.length} | Warnings: ${crxo.postureSummary.warningsCount} | Blockers: ${crxo.postureSummary.blockersCount}`,
+    hasAiEvidence(result.manifest)
+      ? `Configuration check score: ${crxo.postureSummary.readinessScore}/100`
+      : 'Insufficient AI evidence. No supported AI SDK, model or MCP server was detected.',
+    'A clear check means no matching issue was found. Confirm deployment and provider policies separately.',
+    `Warnings: ${crxo.postureSummary.warningsCount} | Blockers: ${crxo.postureSummary.blockersCount}`,
     `Subprocessors: ${crxo.subprocessors.length} | MCP Servers: ${crxo.mcpServers.length} | CSA AI-CAIQ v1.1 Answers: ${crxo.caiqBaselineAnswers.length}`,
   );
 
@@ -192,16 +223,8 @@ export function executeAuditCommand(options: AuditCommandOptions): number {
       '',
       `Verdict: ACTION NEEDED (${crxo.postureSummary.blockersCount} blocker(s), ${crxo.postureSummary.warningsCount} warning(s))`,
     );
-  } else if (crxo.postureSummary.warningsCount > 0) {
-    lines.push(
-      '',
-      `Verdict: SOLID BASELINE - ${crxo.postureSummary.warningsCount} warning(s) to tighten (0 blockers)`,
-    );
   } else {
-    lines.push(
-      '',
-      `Verdict: ENTERPRISE-READY BASELINE (${crxo.findings.length}/${crxo.findings.length} checks passed, 0 blockers)`,
-    );
+    lines.push('', 'No matching blockers detected in the scanned configuration.');
   }
 
   if (nonPassing.length > 0) {
@@ -215,11 +238,11 @@ export function executeAuditCommand(options: AuditCommandOptions): number {
     }
   }
 
-  lines.push(
-    '',
-    'Share this 0-100 score & fix list with your founder or team (sanitized manifest only, zero source code uploaded):',
-    '  npx @crxo/cli preview',
-  );
+  lines.push('', 'Add a read-only GitHub release review with npx @crxo/cli init --ci --advisory.');
+  if (hasAiEvidence(result.manifest)) {
+    lines.push('', 'Optional: send report metadata to CRXO for an unlisted 48-hour preview.',
+      '  npx @crxo/cli preview');
+  }
 
   lines.push('');
   process.stdout.write(lines.join('\n'));

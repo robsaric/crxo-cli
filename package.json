@@ -1,6 +1,6 @@
 {
   "name": "crxo-cli-workspace",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "private": true,
   "license": "MIT",
   "packageManager": "pnpm@10.27.0",

@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import {
   CycloneDxAiBomSchema,
   commitEvidenceLabel,
+  hasAiEvidence,
   buildCaiqBaselineAnswers,
   type AiTrustManifest,
 } from '@crxo/schema';
@@ -14,7 +15,7 @@ import type {
   SnykAgentScanSummary,
 } from './types';
 
-export const CLI_VERSION = '0.3.1';
+export const CLI_VERSION = '0.4.0';
 
 export function buildAiTrustManifest(
   ctx: ScannedRepoContext,
@@ -39,22 +40,12 @@ export function buildAiTrustManifest(
   // Deterministic readiness score: start at 100, deduct 20 per blocker and 4 per warning
   const readinessScore = Math.max(0, Math.min(100, 100 - blockersCount * 20 - warningsCount * 4));
 
-  const rule12 = ruleOutput.findings.find((f) => f.ruleId === 'CRXO-012');
-  const rule04 = ruleOutput.findings.find((f) => f.ruleId === 'CRXO-004');
-  const zeroPhiOrPiiLogsVerified = Boolean(rule12?.passed);
-  const llmSubprocessors = ruleOutput.subprocessors.filter((s) => s.category === 'llm_provider');
-  const allLlmProvidersTrainingOptOut =
-    Boolean(rule04?.passed) &&
-    (llmSubprocessors.length === 0 ||
-      llmSubprocessors.every((s) => s.trainingOptOutVerified) ||
-      ctx.crxoConfig?.llmPolicies?.trainingOptOut === true);
-
   const caiqBaselineAnswers = buildCaiqBaselineAnswers({
     findings: ruleOutput.findings,
     subprocessors: ruleOutput.subprocessors,
     mcpServers: ruleOutput.mcpServers,
     commitSha: ctx.gitCommitSha,
-    hasDeclaredPolicies: Boolean(ctx.crxoConfig),
+    policies: ctx.crxoConfig?.llmPolicies,
   });
 
   const components: AiTrustManifest['components'] = [];
@@ -196,8 +187,9 @@ export function buildAiTrustManifest(
         blockersCount,
         warningsCount,
         passedCount,
-        zeroPhiOrPiiLogsVerified,
-        allLlmProvidersTrainingOptOut,
+        // Static pattern matches cannot certify provider contracts or runtime logs.
+        zeroPhiOrPiiLogsVerified: false,
+        allLlmProvidersTrainingOptOut: false,
       },
       subprocessors: ruleOutput.subprocessors,
       mcpServers: ruleOutput.mcpServers,
@@ -205,6 +197,10 @@ export function buildAiTrustManifest(
       caiqBaselineAnswers,
     },
   };
+
+  // Version 1 requires a number. Never award points to an unscoped repository.
+  // Display and automation use hasAiEvidence / scoreStatus to distinguish a real zero.
+  if (!hasAiEvidence(candidate)) candidate.crxo.postureSummary.readinessScore = 0;
 
   // Validate strictly before returning or persisting
   return CycloneDxAiBomSchema.parse(candidate);
@@ -223,18 +219,20 @@ export function renderAiTrustMarkdown(
     '',
     commitEvidenceLabel(manifest) + '.',
     '',
-    '> Verification Scope: CRXO verifies repository AI configuration, MCP guardrails, and declared subprocessor posture anchored to the referenced Git commit hash.',
+    '> Static configuration checks cover detected repository references. A clear check means no matching issue was found. Deployment, provider agreements and runtime behavior require separate review.',
     '',
     '## Executive Posture Summary',
     '',
     '| Metric | Value |',
     '| :--- | :--- |',
-    `| Readiness Score | ${crxo.postureSummary.readinessScore} / 100 |`,
-    `| Passed Checks | ${crxo.postureSummary.passedCount} / ${crxo.findings.length} |`,
+    hasAiEvidence(manifest)
+      ? `| Configuration check score | ${crxo.postureSummary.readinessScore} / 100 |`
+      : '| Configuration check score | Insufficient AI evidence |',
+    `| Checks without a flagged issue | ${crxo.postureSummary.passedCount} / ${crxo.findings.length} |`,
     `| Blockers | ${crxo.postureSummary.blockersCount} |`,
     `| Warnings | ${crxo.postureSummary.warningsCount} |`,
     `| Prompt/PII Log Redaction Check | ${crxo.postureSummary.zeroPhiOrPiiLogsVerified ? 'PASS' : 'NEEDS REVIEW'} |`,
-    `| LLM Commercial Training Opt-Out | ${crxo.postureSummary.allLlmProvidersTrainingOptOut ? 'VERIFIED / DECLARED' : 'NEEDS INPUT'} |`,
+    `| LLM Commercial Training Opt-Out | ${crxo.postureSummary.allLlmProvidersTrainingOptOut ? 'DECLARED' : 'NEEDS INPUT'} |`,
     `| CycloneDX AI-BOM Spec | ${manifest.bomFormat} ${manifest.specVersion} |`,
     `| Snyk Agent Scan Evidence | ${crxo.snykAgentScanIngested ? `Ingested (${snykSummary?.issueCount ?? 0} issues)` : 'Not attached'} |`,
     `| Promptfoo Eval Evidence | ${crxo.promptfooEvalIngested ? `Ingested (${promptfooSummary?.passedCount ?? 0}/${promptfooSummary?.totalTests ?? 0} passed, ${promptfooSummary?.failedCount ?? 0} failed)` : 'Not attached'} |`,
@@ -277,7 +275,7 @@ export function renderAiTrustMarkdown(
   lines.push('| Rule | CSA AI-CAIQ | Status | Summary | Evidence |');
   lines.push('| :--- | :--- | :--- | :--- | :--- |');
   for (const f of crxo.findings) {
-    const statusLabel = f.passed ? 'PASS' : f.severity.toUpperCase();
+    const statusLabel = f.passed ? 'NO FLAG' : f.severity.toUpperCase();
     const evidence = f.evidenceFiles.slice(0, 3).join(', ') || 'Repository scan';
     lines.push(`| \`${f.ruleId}\` | ${f.caiqControlId} | ${statusLabel} | ${f.summary} | ${evidence} |`);
   }
