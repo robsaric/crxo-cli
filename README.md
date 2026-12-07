@@ -24,7 +24,7 @@ npx @crxo/cli preview
 
 Returns an unlisted score link that lasts 48 hours. It sends the report, never your code. Anyone with the link can read it.
 
-Want a permanent page and a README badge? Publish at `crxo.com/trust/<you>` for $5/mo per repo.
+Want a permanent page and a README badge? Publish at `crxo.com/trust/<you>` for $6/mo per repo.
 
 ## Check every pull request
 
