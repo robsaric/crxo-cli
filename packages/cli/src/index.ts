@@ -23,7 +23,7 @@ function printHelp(): void {
       `@crxo/cli v${CLI_VERSION} - Code-Verified Enterprise AI Procurement & CycloneDX 1.7 AI-BOM CLI`,
       '',
       'Usage:',
-      '  npx @crxo/cli                Local audit with optional next steps in an interactive terminal',
+      '  npx @crxo/cli                Your AI Trust Score, then one key for a score link or the GitHub Action',
       '  npx @crxo/cli audit [--json] [--sarif] [--sarif-out <path>] [--scorecard-2027] [--scorecard-out <path>] [--commit <full-sha|HEAD>] [--with-sarif <path>] [--with-snyk <path>] [--with-promptfoo <path>] [--cwd <dir>] [--no-write] [--telemetry]',
       '  npx @crxo/cli review [--base <full-sha>] [--expected <full-sha>] [--gate report|new-blockers|blockers|changes] [--json]',
       '  npx @crxo/cli init [--ci [--advisory]] [--force] [--json] [--cwd <dir>]',
@@ -40,7 +40,7 @@ function printHelp(): void {
       '  init           Add local defaults. --ci enforces checks with SARIF and optional publish.',
       '                 --ci --advisory adds a separate read-only release review.',
       '  diff           Compare current repo against baseline ai-trust.json to flag changed buyer claims',
-      '  preview        Upload report metadata for an unlisted 48h preview. --commit HEAD scans committed files only.',
+      '  preview        Get your score link (unlisted, 48 hours). Your code is never uploaded.',
       '  install        Install /crxo agent skills for Antigravity, Claude Code, Cursor, and Codex',
       '  publish        Update a paid CRXO Trust Passport commit SHA and manifest from CI',
       '',
@@ -153,7 +153,7 @@ async function main(): Promise<void> {
         scoped: hasAiEvidence(auditedManifest),
         apiBaseUrl,
         setup: () => executeInitCommand({ cwd, ci: true, advisory: true, force: false, json: false }),
-        preview: commit => executePreviewCommand({ cwd, apiBaseUrl, commit }),
+        preview: () => executePreviewCommand({ cwd, apiBaseUrl }),
       });
       // A successful optional step never masks a failing local audit.
       process.exitCode = code || nextCode;
