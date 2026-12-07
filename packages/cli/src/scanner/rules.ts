@@ -295,6 +295,24 @@ function dedupe(items: string[]): string[] {
   return Array.from(new Set(items)).slice(0, 40);
 }
 
+/** The text between a call's opening parenthesis and the one that closes it. */
+function callArguments(content: string, openParen: number, limit = 4000): string {
+  const end = Math.min(content.length, openParen + limit);
+  let depth = 0;
+  for (let i = openParen; i < end; i += 1) {
+    if (content[i] === '(') depth += 1;
+    else if (content[i] === ')') {
+      depth -= 1;
+      if (depth === 0) return content.slice(openParen, i);
+    }
+  }
+  return content.slice(openParen, end);
+}
+
+// Libraries that route to a provider but process no data themselves. They are
+// inventoried as AI components and never listed as a subprocessor.
+const LIBRARY_ONLY = new Set(['Vercel AI SDK', 'MCP TypeScript SDK']);
+
 export function runAllCrxoRules(ctx: ScannedRepoContext): RuleExecutionOutput {
   const findings: CrxoRuleFinding[] = [];
   const subprocessorMap = new Map<string, DetectedSubprocessor>();
@@ -353,7 +371,7 @@ export function runAllCrxoRules(ctx: ScannedRepoContext): RuleExecutionOutput {
         sourceFile: found.file,
         purl: `pkg:${purlType}/${sig.pkg.replace('@', '%40')}@${found.version.replace(/^[\^~]/, '')}`,
       });
-      if (sig.subprocessor !== 'Vercel AI SDK') {
+      if (!LIBRARY_ONLY.has(sig.subprocessor)) {
         upsertSubprocessor(sig.subprocessor, sig.category, `${sig.pkg}@${found.version}`);
       }
     }
@@ -465,9 +483,9 @@ export function runAllCrxoRules(ctx: ScannedRepoContext): RuleExecutionOutput {
     const openAiCallRegex = /(?:chat\.completions\.create|responses\.create)\s*\(/g;
     let m: RegExpExecArray | null;
     while ((m = openAiCallRegex.exec(file.content)) !== null) {
-      // A flag on a later invocation cannot support this one. Stay
-      // conservative for nested calls and dynamic argument construction.
-      const windowSlice = file.content.slice(m.index, m.index + 600).split(')', 1)[0] ?? '';
+      // Only this call's own arguments count: a flag on a later call cannot
+      // support this one. Nested calls such as String(input) stay inside it.
+      const windowSlice = callArguments(file.content, m.index + m[0].length - 1);
       if (!/\bstore\s*:\s*false\b|\bstore\s*=\s*False\b/.test(windowSlice)) {
         openAiCallMissingStore.push(`${file.relPath}:${findLineNumber(file.content, m.index)}`);
       }

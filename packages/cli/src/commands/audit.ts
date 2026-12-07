@@ -138,19 +138,18 @@ export function executeAuditCommand(options: AuditCommandOptions): number {
       .sort((a, b) => Number(b.severity === 'blocker') - Number(a.severity === 'blocker'));
     process.stdout.write([
       '',
-      'CRXO | Local AI configuration review',
-      commitEvidenceLabel(result.manifest),
       scoped
-        ? `Configuration score  ${readinessScore}/100`
-        : 'Score unavailable. No supported AI SDK, model or MCP server was detected.',
-      ...(providers.length ? [`References          ${providers.slice(0, 4).join(', ')}${providers.length > 4 ? ' and more' : ''}`] : []),
-      `MCP servers         ${crxo.mcpServers.length}`,
-      `Checks              ${blockersCount} blocking, ${warningsCount} warnings`,
-      'Confirm actual deployment and provider terms separately.',
+        ? `AI Trust Score  ${readinessScore}/100`
+        : 'Score unavailable. No supported AI SDK, model or MCP server found.',
+      commitEvidenceLabel(result.manifest),
+      ...(providers.length ? [`AI providers    ${providers.slice(0, 4).join(', ')}${providers.length > 4 ? ' and more' : ''}`] : []),
+      `MCP servers     ${crxo.mcpServers.length}`,
+      `Checks          ${crxo.findings.length} run, ${blockersCount} blocking, ${warningsCount} warnings`,
       '',
-      ...priorities.slice(0, 2).map(f => `${f.ruleId}  ${f.remediation || f.summary}`),
-      ...(options.writeOutputs ? ['Local reports saved in AI-TRUST.md and .crxo/ai-trust.json.'] : []),
-      'Run npx @crxo/cli audit for all findings without prompts.',
+      ...(priorities.length ? ['Fix first:'] : []),
+      ...priorities.slice(0, 2).map(f => `  ${f.ruleId}  ${f.remediation || f.summary}`),
+      ...(options.writeOutputs ? ['Full report: AI-TRUST.md'] : []),
+      'All findings: npx @crxo/cli audit',
       '',
     ].join('\n'));
     return blockersCount > 0 ? 1 : 0;
@@ -166,7 +165,7 @@ export function executeAuditCommand(options: AuditCommandOptions): number {
   ];
 
   for (const f of crxo.findings) {
-    const status = f.passed ? 'NO FLAG' : f.severity.toUpperCase();
+    const status = f.passed ? 'PASS' : f.severity.toUpperCase();
     lines.push(
       `${padRight(f.ruleId, 10)} ${padRight(f.caiqControlId, 24)} ${padRight(status, 10)} ${f.summary}`,
     );
@@ -175,10 +174,9 @@ export function executeAuditCommand(options: AuditCommandOptions): number {
   lines.push(
     '----------------------------------------------------------------------------------------------------',
     hasAiEvidence(result.manifest)
-      ? `Configuration check score: ${crxo.postureSummary.readinessScore}/100`
-      : 'Insufficient AI evidence. No supported AI SDK, model or MCP server was detected.',
-    'A clear check means no matching issue was found. Confirm deployment and provider policies separately.',
-    `Warnings: ${crxo.postureSummary.warningsCount} | Blockers: ${crxo.postureSummary.blockersCount}`,
+      ? `AI Trust Score: ${crxo.postureSummary.readinessScore}/100`
+      : 'Score unavailable. No supported AI SDK, model or MCP server found.',
+    `Passed: ${crxo.postureSummary.passedCount}/${crxo.findings.length} | Warnings: ${crxo.postureSummary.warningsCount} | Blockers: ${crxo.postureSummary.blockersCount}`,
     `Subprocessors: ${crxo.subprocessors.length} | MCP Servers: ${crxo.mcpServers.length} | CSA AI-CAIQ v1.1 Answers: ${crxo.caiqBaselineAnswers.length}`,
   );
 
@@ -223,8 +221,12 @@ export function executeAuditCommand(options: AuditCommandOptions): number {
       '',
       `Verdict: ACTION NEEDED (${crxo.postureSummary.blockersCount} blocker(s), ${crxo.postureSummary.warningsCount} warning(s))`,
     );
-  } else {
-    lines.push('', 'No matching blockers detected in the scanned configuration.');
+  } else if (hasAiEvidence(result.manifest)) {
+    // A count, not a judgement: what passed, at which commit.
+    lines.push(
+      '',
+      `Verdict: ${crxo.postureSummary.passedCount}/${crxo.findings.length} checks passed, 0 blockers`,
+    );
   }
 
   if (nonPassing.length > 0) {
@@ -238,11 +240,11 @@ export function executeAuditCommand(options: AuditCommandOptions): number {
     }
   }
 
-  lines.push('', 'Add a read-only GitHub release review with npx @crxo/cli init --ci --advisory.');
+  // The two next steps, shortest first. The score link is the share step.
   if (hasAiEvidence(result.manifest)) {
-    lines.push('', 'Optional: send report metadata to CRXO for an unlisted 48-hour preview.',
-      '  npx @crxo/cli preview');
+    lines.push('', 'Get your score link (your code is never uploaded):', '  npx @crxo/cli preview');
   }
+  lines.push('', 'Check every pull request:', '  npx @crxo/cli init --ci --advisory');
 
   lines.push('');
   process.stdout.write(lines.join('\n'));

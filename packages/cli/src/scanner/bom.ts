@@ -219,16 +219,16 @@ export function renderAiTrustMarkdown(
     '',
     commitEvidenceLabel(manifest) + '.',
     '',
-    '> Static configuration checks cover detected repository references. A clear check means no matching issue was found. Deployment, provider agreements and runtime behavior require separate review.',
+    '> Verification Scope: CRXO verifies repository AI configuration, MCP guardrails, and declared subprocessor posture anchored to the referenced Git commit hash. Deployment, provider contracts and runtime behavior are outside a code scan.',
     '',
     '## Executive Posture Summary',
     '',
     '| Metric | Value |',
     '| :--- | :--- |',
     hasAiEvidence(manifest)
-      ? `| Configuration check score | ${crxo.postureSummary.readinessScore} / 100 |`
-      : '| Configuration check score | Insufficient AI evidence |',
-    `| Checks without a flagged issue | ${crxo.postureSummary.passedCount} / ${crxo.findings.length} |`,
+      ? `| AI Trust Score | ${crxo.postureSummary.readinessScore} / 100 |`
+      : '| AI Trust Score | Unavailable: no supported AI SDK, model or MCP server found |',
+    `| Passed Checks | ${crxo.postureSummary.passedCount} / ${crxo.findings.length} |`,
     `| Blockers | ${crxo.postureSummary.blockersCount} |`,
     `| Warnings | ${crxo.postureSummary.warningsCount} |`,
     `| Prompt/PII Log Redaction Check | ${crxo.postureSummary.zeroPhiOrPiiLogsVerified ? 'PASS' : 'NEEDS REVIEW'} |`,
@@ -275,7 +275,7 @@ export function renderAiTrustMarkdown(
   lines.push('| Rule | CSA AI-CAIQ | Status | Summary | Evidence |');
   lines.push('| :--- | :--- | :--- | :--- | :--- |');
   for (const f of crxo.findings) {
-    const statusLabel = f.passed ? 'NO FLAG' : f.severity.toUpperCase();
+    const statusLabel = f.passed ? 'PASS' : f.severity.toUpperCase();
     const evidence = f.evidenceFiles.slice(0, 3).join(', ') || 'Repository scan';
     lines.push(`| \`${f.ruleId}\` | ${f.caiqControlId} | ${statusLabel} | ${f.summary} | ${evidence} |`);
   }

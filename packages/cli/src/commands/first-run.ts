@@ -33,32 +33,27 @@ function previewDestination(base: string): string | undefined {
   }
 }
 
+/**
+ * One prompt. Choosing p is the consent: the line says what is sent, where it
+ * goes and who can read it. Enter sends nothing.
+ */
 export async function guideFirstRun(options: {
   scoped: boolean;
   apiBaseUrl: string;
   setup: () => number;
-  preview: (commit?: 'HEAD') => Promise<number>;
+  preview: () => Promise<number>;
 }, prompt = ask): Promise<number> {
   const destination = options.scoped && previewDestination(options.apiBaseUrl);
   const choice = (await prompt([
     '',
-    '[c] Add a GitHub Actions review. Write missing setup files only. Review before committing.',
-    ...(destination ? ['[p] Prepare a 48-hour unlisted preview. Confirm the upload next.'] : []),
-    'Press Enter to finish locally. Choose an option ',
+    ...(destination
+      ? [`[p] Get your score link. Sends this report to ${destination}, never your code. Anyone with the link can read it for 48 hours.`]
+      : []),
+    '[c] Check every pull request. Adds one GitHub Actions file.',
+    'Enter to finish. ',
   ].join('\n'))).trim().toLowerCase();
 
+  if (choice === 'p' && destination) return options.preview();
   if (choice === 'c') return options.setup();
-  if (choice === 'p' && destination) {
-    const answer = await prompt([
-      '',
-      `Rescan and send report metadata to ${destination}?`,
-      'This includes project identifiers, configuration evidence, file references and findings.',
-      'Anyone with the preview link can read it. Public listing requires a separate decision.',
-      'Type HEAD to send metadata from the last Git commit only (ignores local edits).',
-      'Type yes to preview the current project. Press Enter to cancel ',
-    ].join('\n'));
-    if (answer.trim().toUpperCase() === 'HEAD') return options.preview('HEAD');
-    if (answer.trim().toLowerCase() === 'yes') return options.preview();
-  }
   return 0;
 }

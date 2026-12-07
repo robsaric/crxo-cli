@@ -42,7 +42,7 @@ describe('scope and policy evidence', () => {
     const { manifest } = runDeterministicAudit({ cwd });
     expect(hasAiEvidence(manifest)).toBe(false);
     expect(manifest.crxo.postureSummary.readinessScore).toBe(0);
-    expect(renderAiTrustMarkdown(manifest)).toContain('Insufficient AI evidence');
+    expect(renderAiTrustMarkdown(manifest)).toMatch(/Unavailable: no supported AI SDK, model or MCP server found/);
     const projection = JSON.parse(toCycloneDxBom(manifest).properties[1]!.value);
     expect(projection).toMatchObject({
       scoreStatus: 'insufficient_ai_evidence', readinessScore: null, safeToEvaluate: false,
@@ -51,7 +51,7 @@ describe('scope and policy evidence', () => {
     const stdout = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
     executeAuditCommand({ cwd, json: false, writeOutputs: false });
     const output = stdout.mock.calls.flat().join('');
-    expect(output).toContain('Insufficient AI evidence');
+    expect(output).toMatch(/Score unavailable. No supported AI SDK, model or MCP server found/);
     expect(output).not.toMatch(/ENTERPRISE-READY|100\/100|cli preview/);
   });
 
