@@ -1,9 +1,11 @@
-## 0.4.0 candidate (unreleased)
+## 0.4.0 (unreleased)
 
-- Compare committed revisions locally or in a read-only GitHub Action. The new init --ci --advisory workflow is separate. Plain init --ci retains enforcement, SARIF and optional main-branch publishing.
-- Guide interactive first runs through local results, optional setup and explicit upload consent. Support preview --commit HEAD and optional owner-approved dated pages on configured hosts.
-- Keep saved evidence comparisons conservative during upgrades. Review older policy defaults and pin existing @latest jobs before rollout.
-- Rescan previews, move credentials outside repositories and withhold unsupported scores. Recheck old policy defaults. See README for compatibility notes.
+- `npx @crxo/cli` shows your AI Trust Score. One choice then returns a score link or adds the GitHub Action.
+- New read-only GitHub Action and `review` command: see what changed in your AI setup between two commits.
+- Faster first run: unchanged files are read from Git, not opened one by one. Ignored folders are never touched.
+- Counts MCP servers built on the TypeScript SDK. Reads `store: false` from the whole call, nested calls included.
+- No score for a repo with no AI in it. A value declared in `crxo.config.json` no longer counts as verified.
+- `preview` keeps its claim file in `~/.crxo/claims`, not in your repo.
 
 # Changelog
 
