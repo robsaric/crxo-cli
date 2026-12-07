@@ -4,12 +4,13 @@ import { parseSarifReportFile } from '../adapters/sarif';
 import { parseSnykAgentScanFile } from '../adapters/snyk-agent-scan';
 import { buildAiTrustManifest, renderAiTrustMarkdown } from './bom';
 import { collectRepoContext } from './files';
-import { hasCleanCommit, readCommittedReport, resolveCommit } from './git-source';
+import { hasCleanCommit, hasWorkTree, MissingGitObjectError, readCommittedReport, resolveCommit } from './git-source';
 import { runAllCrxoRules } from './rules';
 import type {
   AuditRunResult,
   ExternalSarifSummary,
   PromptfooEvalSummary,
+  ScannedRepoContext,
   SnykAgentScanSummary,
 } from './types';
 
@@ -37,8 +38,18 @@ export function runDeterministicAudit(options: RunAuditOptions): AuditRunResult 
   const externalReports =
     options.withSnykPath || options.withPromptfooPath || options.withSarifPath;
   const ref = options.commit ?? (!externalReports && hasCleanCommit(options.cwd) ? 'HEAD' : undefined);
-  const snapshot = ref ? resolveCommit(options.cwd, ref) : undefined;
-  const ctx = collectRepoContext(options.cwd, snapshot);
+  let snapshot = ref ? resolveCommit(options.cwd, ref) : undefined;
+  let ctx: ScannedRepoContext;
+  try {
+    ctx = collectRepoContext(options.cwd, snapshot);
+  } catch (error) {
+    // A bare run on a clean tree reads the commit from Git. When Git cannot serve it, the disk
+    // holds the same files: read them as a working copy. A commit the caller named has no such
+    // stand-in, and neither does a bare repository.
+    if (options.commit || !snapshot || !(error instanceof MissingGitObjectError) || !hasWorkTree(options.cwd)) throw error;
+    snapshot = undefined;
+    ctx = collectRepoContext(options.cwd);
+  }
   const committedReport = (file: string) => snapshot ? readCommittedReport(options.cwd, snapshot.commit, file) : undefined;
   const ruleOutput = runAllCrxoRules(ctx);
 
