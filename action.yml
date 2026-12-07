@@ -1,0 +1,29 @@
+name: CRXO AI release review
+description: Compare committed AI configuration and show which buyer answers need review in the job summary.
+inputs:
+  base:
+    description: Full baseline commit SHA, auto (PR base or previous push), or none for a snapshot.
+    default: auto
+  expected:
+    description: Optional full commit SHA that must match the checked-out revision.
+  gate:
+    description: report, new-blockers, blockers, or changes. Scan errors always fail.
+    default: report
+outputs:
+  commit:
+    description: Full scanned SHA
+  baseline:
+    description: Full comparison SHA or empty on a snapshot
+  status:
+    description: insufficient, review, unchanged, or snapshot
+  blockers:
+    description: Current blocker count
+  new_blockers:
+    description: Newly blocking rules or unknown without a baseline
+  changes:
+    description: Detected change count or unknown without a baseline
+  controls:
+    description: Comma-separated control IDs affected by detected changes
+runs:
+  using: node24
+  main: action/review.mjs
