@@ -295,6 +295,16 @@ function dedupe(items: string[]): string[] {
   return Array.from(new Set(items)).slice(0, 40);
 }
 
+/** SQL without its block and line comments, so a commented-out statement is not read as one. */
+function stripSqlComments(sql: string): string {
+  return sql.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/--[^\r\n]*/g, '');
+}
+
+function folderOf(relPath: string): string {
+  const slash = relPath.lastIndexOf('/');
+  return slash === -1 ? '' : relPath.slice(0, slash);
+}
+
 /** The text between a call's opening parenthesis and the one that closes it. */
 function callArguments(content: string, openParen: number, limit = 4000): string {
   const end = Math.min(content.length, openParen + limit);
@@ -939,9 +949,25 @@ export function runAllCrxoRules(ctx: ScannedRepoContext): RuleExecutionOutput {
   const rlsEnabledTables = new Map<string, string>();
   const droppedTables = new Set<string>();
 
-  for (const sql of ctx.sqlMigrationFiles) {
+  // Comments are not statements: a commented-out CREATE TABLE creates nothing, and a
+  // commented-out ENABLE ROW LEVEL SECURITY protects nothing. Files are read in name order,
+  // the order migration tools apply them in.
+  const migrations = ctx.sqlMigrationFiles
+    .map((sql) => ({
+      relPath: sql.relPath,
+      content: sql.relPath.toLowerCase().endsWith('.sql') ? stripSqlComments(sql.content) : sql.content,
+    }))
+    .sort((a, b) => (a.relPath < b.relPath ? -1 : a.relPath > b.relPath ? 1 : 0));
+
+  // A loop over every public table that enables RLS on each one covers the tables that exist
+  // when it runs: those created before it in the same migrations folder. Only the plain loop
+  // counts, over pg_tables filtered by schema alone, so a loop that skips tables covers none.
+  const bulkRlsLoops: Array<{ relPath: string; folder: string; index: number }> = [];
+
+  // Names may be quoted: generated migrations write "public"."accounts".
+  for (const sql of migrations) {
     const enableRlsRegex =
-      /alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?(?:public\.)?"?([a-zA-Z0-9_]+)"?\s+enable\s+row\s+level\s+security/gi;
+      /alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?(?:"?public"?\.)?"?([a-zA-Z0-9_]+)"?\s+enable\s+row\s+level\s+security/gi;
     let rm: RegExpExecArray | null;
     while ((rm = enableRlsRegex.exec(sql.content)) !== null) {
       if (rm[1]) {
@@ -953,35 +979,61 @@ export function runAllCrxoRules(ctx: ScannedRepoContext): RuleExecutionOutput {
     }
 
     const dropTableRegex =
-      /drop\s+table\s+(?:if\s+exists\s+)?(?:public\.)?"?([a-zA-Z0-9_]+)"?/gi;
+      /drop\s+table\s+(?:if\s+exists\s+)?(?:"?public"?\.)?"?([a-zA-Z0-9_]+)"?/gi;
     let dm: RegExpExecArray | null;
     while ((dm = dropTableRegex.exec(sql.content)) !== null) {
       if (dm[1]) {
         droppedTables.add(dm[1].toLowerCase());
       }
     }
+
+    const bulkLoopRegex =
+      /\bfor\s+\w+\s+in\s+\(?\s*select\s[^;]*?\bfrom\s+(?:pg_catalog\.)?pg_tables\s+where\s+schemaname\s*=\s*'public'\s*\)?\s*loop\b([\s\S]*?)\bend\s+loop\b/gi;
+    let lm: RegExpExecArray | null;
+    while ((lm = bulkLoopRegex.exec(sql.content)) !== null) {
+      if (
+        /\bexecute\s+format\s*\(\s*'alter\s+table\s+(?:%I\.%I|"?public"?\.%I)\s+enable\s+row\s+level\s+security'/i.test(
+          lm[1] ?? '',
+        )
+      ) {
+        bulkRlsLoops.push({ relPath: sql.relPath, folder: folderOf(sql.relPath), index: lm.index });
+      }
+    }
   }
 
-  const createdTableLocations = new Map<string, string>();
-  for (const sql of ctx.sqlMigrationFiles) {
+  const createdTableLocations = new Map<string, { relPath: string; index: number }>();
+  for (const sql of migrations) {
     const createRegex =
-      /create\s+table\s+(?:if\s+not\s+exists\s+)?public\."?([a-zA-Z0-9_]+)"?/gi;
+      /create\s+table\s+(?:if\s+not\s+exists\s+)?"?public"?\."?([a-zA-Z0-9_]+)"?/gi;
     let m: RegExpExecArray | null;
     while ((m = createRegex.exec(sql.content)) !== null) {
       if (m[1]) {
         const tbl = m[1].toLowerCase();
         if (!createdTableLocations.has(tbl)) {
-          createdTableLocations.set(tbl, sql.relPath);
+          createdTableLocations.set(tbl, { relPath: sql.relPath, index: m.index });
         }
       }
     }
   }
 
-  for (const [table, createPath] of createdTableLocations.entries()) {
+  const bulkLoopCovering = (created: { relPath: string; index: number }) =>
+    bulkRlsLoops.find(
+      (loop) =>
+        loop.folder === folderOf(created.relPath) &&
+        (created.relPath < loop.relPath || (created.relPath === loop.relPath && created.index < loop.index)),
+    );
+
+  for (const [table, created] of createdTableLocations.entries()) {
     if (rlsEnabledTables.has(table)) {
       rlsPassedEvidence.push(`${rlsEnabledTables.get(table)} (public.${table} RLS)`);
-    } else if (!droppedTables.has(table)) {
-      rlsMissingEvidence.push(`${createPath} (public.${table} missing RLS)`);
+      continue;
+    }
+    if (droppedTables.has(table)) continue;
+    const loop = bulkLoopCovering(created);
+    if (loop) {
+      rlsPassedEvidence.push(`${loop.relPath} (public.${table} RLS, set for every public table)`);
+    } else {
+      rlsMissingEvidence.push(`${created.relPath} (public.${table} missing RLS)`);
     }
   }
   for (const schemaFile of ctx.schemaFiles) {
@@ -1463,7 +1515,11 @@ export function runAllCrxoRules(ctx: ScannedRepoContext): RuleExecutionOutput {
     },
     {
       label: 'pipe-to-interpreter remote download',
-      regex: /\b(?:curl|wget)\b[^\r\n|]{0,220}\|\s*(?:python3?|node|ruby|perl|pwsh|powershell)\b/gi,
+      // An interpreter fed a download runs it. One exception: `python -m json.tool`
+      // formats JSON from stdin and runs nothing it is given. The exception is that
+      // exact module, checked before the interpreter name so a version suffix
+      // (python3, python3.12) cannot slip past it or into it.
+      regex: /\b(?:curl|wget)\b[^\r\n|]{0,220}\|\s*(?!python[\d.]*\s+-m\s*json\.tool\b)(?:python3?|node|ruby|perl|pwsh|powershell)\b/gi,
     },
     {
       label: 'base64-decoded shell payload',
