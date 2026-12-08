@@ -1,7 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { visitCommitFiles, workingChanges, type FilePlan } from './git-source';
+import {
+  isRegularFile, MissingGitObjectError, uncomparedFiles, visitCommitFiles, workingChanges, type FilePlan,
+} from './git-source';
 import type { CrxoProjectConfig, RepoTextFile, ScannedRepoContext } from './types';
 
 const IGNORED_DIRS = new Set([
@@ -81,14 +83,6 @@ function readWorkingFile(fullPath: string, plan: FilePlan) {
   if (working) plan.consume(working.text, working.size);
 }
 
-function isRegularFile(fullPath: string): boolean {
-  try {
-    return fs.lstatSync(fullPath).isFile();
-  } catch {
-    return false;
-  }
-}
-
 function runGit(cwd: string, args: string[]): string | undefined {
   try {
     const out = execFileSync('git', args, {
@@ -149,6 +143,7 @@ export function collectRepoContext(rootDir: string, snapshot?: { commit: string;
     return collect(rootDir, undefined, true);
   } catch {
     // Git could not serve an unchanged file (a partial clone, a damaged object). Read the disk instead.
+    // That read stops if a sparse checkout left a needed file off the disk too.
     return collect(rootDir, undefined, false);
   }
 }
@@ -409,14 +404,29 @@ function collect(
   // Opening every file is what makes a first run slow: measured at 9 to 12 ms a
   // file on a cold Windows disk. Outside a Git repository, walk the folder.
   function scanListed(files: string[]): void {
+    let keptByGit: Set<string> | undefined;
     for (const relPath of files) {
       const parts = relPath.split('/');
       if (parts.length > 9 || parts.slice(0, -1).some((dir) => IGNORED_DIRS.has(dir))) continue;
       const fullPath = path.join(absRoot, relPath);
       // Regular files only: a link can point outside the repository.
-      if (!isRegularFile(fullPath)) continue;
+      if (!isRegularFile(fullPath)) {
+        // A file a sparse checkout left out lives only in Git, and the disk is read when Git
+        // could not serve the tree. With the file in neither place the scan would be partial.
+        keptByGit ??= uncompared();
+        if (keptByGit.has(relPath) && prepare(relPath).maxBytes) throw new MissingGitObjectError();
+        continue;
+      }
       const plan = prepare(relPath);
       if (plan.maxBytes) readWorkingFile(fullPath, plan);
+    }
+  }
+
+  function uncompared(): Set<string> {
+    try {
+      return new Set(uncomparedFiles(absRoot));
+    } catch {
+      return new Set();
     }
   }
 

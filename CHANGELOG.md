@@ -1,3 +1,9 @@
+# Changelog
+
+All notable changes to `@crxo/cli` (CRXO: Continuous Risk & eXecution Oversight) are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
 ## 0.4.0 (unreleased)
 
 - `npx @crxo/cli` shows your AI Trust Score. One choice then returns a score link or adds the GitHub Action.
@@ -6,12 +12,7 @@
 - Counts MCP servers built on the TypeScript SDK. Reads `store: false` from the whole call, nested calls included.
 - No score for a repo with no AI in it. A value declared in `crxo.config.json` no longer counts as verified.
 - `preview` keeps its claim file in `~/.crxo/claims`, not in your repo.
-
-# Changelog
-
-All notable changes to `@crxo/cli` (CRXO: Continuous Risk & eXecution Oversight) are documented in this file.
-
-The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+- A scan is whole or it stops and says why: a partial or sparse clone, a damaged Git object or a skip-worktree file no longer crashes a run or skews a score.
 
 ## [0.3.1] - 2026-12-04
 
