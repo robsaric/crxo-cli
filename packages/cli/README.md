@@ -32,7 +32,7 @@ Want a permanent page and a README badge? Publish at `crxo.com/trust/<you>` for 
 npx @crxo/cli init --ci --advisory
 ```
 
-Adds one workflow file. On each pull request it shows what changed in your AI setup and which buyer answers to revisit. It never blocks a merge, uploads nothing and needs no secret.
+Adds three files: a workflow, `.agentignore` and `crxo.config.json`. Existing files are kept. On each pull request it shows what changed in your AI setup and which buyer answers to revisit. It never blocks a merge, uploads nothing and needs no secret.
 
 Or paste the step into a workflow you already have:
 
@@ -41,7 +41,7 @@ Or paste the step into a workflow you already have:
   with:
     fetch-depth: 0
     persist-credentials: false
-- uses: robsaric/crxo-cli@4a0f5d0f1ada8ac599a88407404de5c5ff89d411
+- uses: robsaric/crxo-cli@f8d5927586071301b52b46cffee463d0d260abe5
   with:
     expected: ${{ github.sha }}
     gate: report

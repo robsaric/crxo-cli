@@ -131,6 +131,91 @@ describe('working copy scan reads unchanged files from Git', () => {
   });
 });
 
+// A scan is whole or it stops. Git may hold no copy of a file (a partial clone, a damaged
+// object), a sparse checkout may keep it off the disk, and Git can be told to stop
+// comparing a file with the disk.
+describe('a checkout Git cannot fully serve', () => {
+  const pkg = (sdk: string) => JSON.stringify({ name: 'app', dependencies: { [sdk]: '1.0.0' } });
+  const twoServices = () => repo({ 'package.json': pkg('openai'), 'services/api/package.json': pkg('groq-sdk') });
+  const scan = (cwd: string, commit?: string) => {
+    const { manifest } = runDeterministicAudit({ cwd, commit });
+    return { source: manifest.crxo.provenance?.source, names: manifest.crxo.subprocessors.map((s) => s.name).sort() };
+  };
+  function damage(cwd: string, git: (...args: string[]) => Buffer, file: string, objects = path.join(cwd, '.git/objects')) {
+    const oid = git('rev-parse', 'HEAD:' + file).toString().trim();
+    const object = path.join(objects, oid.slice(0, 2), oid.slice(2));
+    fs.chmodSync(object, 0o644);
+    fs.writeFileSync(object, 'not a Git object');
+  }
+
+  it('reads the disk on a clean tree when a Git object is damaged', () => {
+    const { cwd, git } = twoServices();
+    damage(cwd, git, 'services/api/package.json');
+    expect(scan(cwd)).toEqual({ source: 'working-copy', names: ['Groq', 'OpenAI'] });
+  });
+
+  it('refuses a named commit it cannot read in full, and says why', () => {
+    const { cwd, git } = twoServices();
+    damage(cwd, git, 'services/api/package.json');
+    expect(() => scan(cwd, 'HEAD')).toThrow(/^Git cannot read every file in this commit: .* scan a full clone\.$/);
+  });
+
+  it('has no disk to read in a bare repository', () => {
+    const { cwd, git } = twoServices();
+    const bare = fs.mkdtempSync(path.join(os.tmpdir(), 'crxo-bare-'));
+    dirs.push(bare);
+    git('clone', '-q', '--bare', '--no-hardlinks', cwd, bare);
+    expect(scan(bare)).toEqual({ source: 'git-commit', names: ['Groq', 'OpenAI'] });
+    damage(cwd, git, 'services/api/package.json', path.join(bare, 'objects'));
+    expect(() => scan(bare)).toThrow(/^Git cannot read every file/);
+  });
+
+  // A sparse checkout that leaves services/ off the disk. Git is then the only place its files live.
+  function sparse() {
+    const made = twoServices();
+    made.git('sparse-checkout', 'init', '--cone');
+    made.git('sparse-checkout', 'set', 'web');
+    expect(fs.existsSync(path.join(made.cwd, 'services/api/package.json'))).toBe(false);
+    return made;
+  }
+
+  it('reads from Git the files a sparse checkout leaves out', () => {
+    const { cwd } = sparse();
+    expect(scan(cwd)).toEqual({ source: 'git-commit', names: ['Groq', 'OpenAI'] });
+    fs.writeFileSync(path.join(cwd, 'notes.md'), 'work in progress\n');
+    expect(scan(cwd)).toEqual({ source: 'working-copy', names: ['Groq', 'OpenAI'] });
+  });
+
+  it('stops on a clean sparse checkout when Git lacks a file that is not on disk', () => {
+    const { cwd, git } = sparse();
+    damage(cwd, git, 'services/api/package.json');
+    expect(() => scan(cwd)).toThrow(/^Git cannot read every file/);
+  });
+
+  it('never scores the part of a sparse checkout that is on disk', () => {
+    const { cwd, git } = sparse();
+    damage(cwd, git, 'services/api/package.json');
+    fs.writeFileSync(path.join(cwd, 'notes.md'), 'work in progress\n');
+    expect(() => scan(cwd)).toThrow(/^Git cannot read every file/);
+  });
+
+  it('scans a checkout that lacks only files no rule reads', () => {
+    const { cwd, git } = repo({ 'package.json': pkg('openai'), 'assets/logo.svg': '<svg/>\n' });
+    damage(cwd, git, 'assets/logo.svg');
+    expect(scan(cwd, 'HEAD')).toEqual({ source: 'git-commit', names: ['OpenAI'] });
+  });
+
+  it.each(['--skip-worktree', '--assume-unchanged'])('reads an edit Git was told not to look at (%s)', (flag) => {
+    const { cwd, git } = repo({ 'package.json': pkg('openai') });
+    git('update-index', flag, 'package.json');
+    fs.writeFileSync(path.join(cwd, 'package.json'), pkg('groq-sdk'));
+    expect(git('status', '--porcelain').toString()).toBe('');
+    expect(scan(cwd)).toEqual({ source: 'working-copy', names: ['Groq'] });
+    fs.writeFileSync(path.join(cwd, 'notes.md'), 'work in progress\n');
+    expect(scan(cwd)).toEqual({ source: 'working-copy', names: ['Groq'] });
+  });
+});
+
 describe('MCP servers built on the TypeScript SDK', () => {
   it.each(['@modelcontextprotocol/sdk', '@modelcontextprotocol/server', '@modelcontextprotocol/client', '@modelcontextprotocol/node'])(
     'counts %s as an AI component without calling it a subprocessor',
