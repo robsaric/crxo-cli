@@ -4,7 +4,7 @@
 
 **Score your AI codebase in 15 seconds.** One command, 26 deterministic checks, zero source code uploaded. Enterprise buyers ask which models, data-retention flags, and agent tools your product ships, and static SOC 2 spreadsheets go stale on the next pull request. CRXO scans your repo locally and turns each Git commit into verifiable buyer proof (`AI-TRUST.md`, a CycloneDX 1.7 AI-BOM, and an optional hosted report).
 
-`MIT` Â· `Node >=20` Â· `TypeScript, JavaScript, Python, Rust` Â· `Zero upload` Â· `Zero LLM tokens`
+`MIT` | `Node >=20` | `TypeScript, JavaScript, Python, Rust` | `Zero upload` | `Zero LLM tokens`
 
 ```sh
 npx @crxo/cli
@@ -28,11 +28,11 @@ Full report: AI-TRUST.md | All findings: npx @crxo/cli audit
 
 ## What it checks
 
-| Area | Rules (`CRXO-001` to `026`) | Verified in code (mapped to CSA AI-CAIQ v1.1 & Scorecard 2027) |
-| :--- | :--- | :--- |
-| **Models & data** | `001..005`, `012..014`, `020` | AI SDK inventory, pinned model IDs, `store: false`, prompt logging, shadow tracers, vector stores, residency, disposal |
-| **Agents & MCP** | `006..010`, `022`, `024..026` | `.mcp.json` inventory, pinned `npx`/`uvx` versions, wildcard tool approvals, config secrets, `.agentignore`, telemetry, kill switch, skill files |
-| **App guardrails** | `011`, `015..019`, `021`, `023` | `.gitignore` `.env*`, SQL RLS, webhook signatures, AI route rate limits, tool-call tenant authz, unsafe LLM output sinks, lockfiles, `security.txt` |
+| Area | Verified in code (`CRXO-001` to `CRXO-026`, mapped to CSA AI-CAIQ v1.1 & Scorecard 2027) |
+| :--- | :--- |
+| **Models & data** (`001..005`, `012..014`, `020`) | AI SDK inventory, pinned model IDs, `store: false`, prompt logging, shadow tracers, vector stores, residency, disposal |
+| **Agents & MCP** (`006..010`, `022`, `024..026`) | `.mcp.json` inventory, pinned `npx`/`uvx` versions, wildcard tool approvals, config secrets, `.agentignore`, telemetry, kill switch, skill files |
+| **App guardrails** (`011`, `015..019`, `021`, `023`) | `.gitignore` `.env*`, SQL RLS, webhook signatures, AI route rate limits, tool-call tenant authz, unsafe LLM output sinks, lockfiles, `security.txt` |
 
 **CRXO beside your scanners:** Snyk, CodeQL, and Claude Security find vulnerabilities for engineers. CRXO turns each commit into procurement proof for buyers. Ingest scanner counts with `--with-sarif <file>`, `--with-snyk <agent-scan.json>`, or `--with-promptfoo <file>`, and send CRXO findings back with `--sarif-out <file>`.
 
@@ -103,5 +103,6 @@ npx skills add robsaric/crxo-cli
 
 ## Links & license
 
-[Why CRXO](https://crxo.com/why) Â· [Live report](https://crxo.com/trust/caretrics) Â· [All 26 rules](https://crxo.com/cli) Â· [Buyer MCP](https://crxo.com/mcp) Â· [Scorecard 2027](https://crxo.com/scorecard-2027) Â· [Agent guide (`llms.txt`)](https://crxo.com/llms.txt) Â· [MIT License](./LICENSE)
+[Why CRXO](https://crxo.com/why) | [Live report](https://crxo.com/trust/caretrics) | [All 26 rules](https://crxo.com/cli) | [Buyer MCP](https://crxo.com/mcp) | [Scorecard 2027](https://crxo.com/scorecard-2027) | [Agent guide (`llms.txt`)](https://crxo.com/llms.txt) | [MIT License](./LICENSE)
+
 Operated by Togetheren Inc. d/b/a CRXO (Ottawa, ON, Canada). Co-founded by Rob Saric and Raj Thukral (Certified CISO).
