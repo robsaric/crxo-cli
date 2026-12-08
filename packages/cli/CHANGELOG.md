@@ -4,7 +4,13 @@ All notable changes to `@crxo/cli` (CRXO: Continuous Risk & eXecution Oversight)
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## 0.4.1 (unreleased)
+## 0.4.2 (unreleased)
+
+- `CRXO-026` no longer blocks on a download piped into `python -m json.tool`. That command formats JSON and runs nothing it is given. A download piped into a shell, or into `python`, `node`, `ruby`, `perl` or PowerShell, still blocks.
+- `CRXO-015` reads a migration that turns on row level security for every public table in one loop: tables created before it in the same folder count as covered. Commented-out SQL is ignored, so a commented-out table is not flagged and a commented-out `enable row level security` does not count. Quoted names such as `"public"."accounts"` are read too.
+- `init --ci --advisory` and the README pin the Action built at 0.4.2 (`9a8dc13`), so a pull-request review runs the same checks as the CLI.
+
+## 0.4.1 (2026-12-08)
 
 - `publish` succeeds once the hosted report is updated, open blockers included, and prints the blocker count. It used to fail the job whenever the scan had a blocker. `audit` still fails on blockers.
 
