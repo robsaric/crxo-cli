@@ -126,4 +126,21 @@ describe('preview and publication safeguards', () => {
     expect(await executePublishCommand({ cwd, apiBaseUrl, token: 'fixture' })).toBe(1);
     expect(send).not.toHaveBeenCalled();
   });
+
+  it('publish succeeds once the report is updated, open blockers included, and fails a refused push', async () => {
+    const sha = commit('app');
+    git('remote', 'add', 'origin', 'git@github.com:example/repo.git');
+    const blockers = runDeterministicAudit({ cwd, commit: 'HEAD' }).manifest.crxo.postureSummary.blockersCount;
+    expect(blockers).toBeGreaterThan(0);
+
+    send.mockResolvedValueOnce(Response.json({ slug: 'app', commitSha: sha, passportUrl: apiBaseUrl + '/trust/app' }));
+    expect(await executePublishCommand({ cwd, apiBaseUrl, token: 'fixture' })).toBe(0);
+    expect(uploaded()).toMatchObject({ slug: 'app', commitSha: sha });
+    expect(process.stdout.write).toHaveBeenCalledWith(expect.stringContaining(`Blockers:     ${blockers}`));
+    expect(process.stdout.write).toHaveBeenCalledWith(expect.stringContaining('To fail a build on blockers, run: npx @crxo/cli audit'));
+
+    send.mockResolvedValueOnce(Response.json({ error: 'Invalid CRXO CI token.' }, { status: 401 }));
+    expect(await executePublishCommand({ cwd, apiBaseUrl, token: 'fixture' })).toBe(1);
+    expect(process.stderr.write).toHaveBeenCalledWith(expect.stringContaining('Failed to publish CRXO manifest (401)'));
+  });
 });

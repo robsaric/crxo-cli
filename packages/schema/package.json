@@ -1,6 +1,6 @@
 {
   "name": "@crxo/schema",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "license": "MIT",
   "description": "OWASP CycloneDX 1.7 AI-BOM + CRXO procurement schema and top 25 CSA AI-CAIQ v1.1 baseline questions.",
   "homepage": "https://crxo.com",

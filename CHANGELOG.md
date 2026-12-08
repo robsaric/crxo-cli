@@ -4,7 +4,11 @@ All notable changes to `@crxo/cli` (CRXO: Continuous Risk & eXecution Oversight)
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## 0.4.0 (unreleased)
+## 0.4.1 (unreleased)
+
+- `publish` succeeds once the hosted report is updated, open blockers included, and prints the blocker count. It used to fail the job whenever the scan had a blocker. `audit` still fails on blockers.
+
+## 0.4.0 (2026-12-08)
 
 - `npx @crxo/cli` shows your AI Trust Score. One choice then returns a score link or adds the GitHub Action.
 - New read-only GitHub Action and `review` command: see what changed in your AI setup between two commits.
