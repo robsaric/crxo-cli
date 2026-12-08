@@ -86,6 +86,7 @@ export async function executePublishCommand(options: PublishCommandOptions): Pro
     passportUrl: string;
   };
 
+  const { blockersCount } = audit.manifest.crxo.postureSummary;
   process.stdout.write(
     [
       '',
@@ -94,9 +95,19 @@ export async function executePublishCommand(options: PublishCommandOptions): Pro
       `Passport URL: ${payload.passportUrl}`,
       `Slug:         ${payload.slug}`,
       `Commit SHA:   ${payload.commitSha.slice(0, 7)}`,
+      `Blockers:     ${blockersCount}`,
+      ...(blockersCount > 0
+        ? [
+            '',
+            `The report is updated and shows ${blockersCount === 1 ? '1 open blocker' : `${blockersCount} open blockers`}.`,
+            'To fail a build on blockers, run: npx @crxo/cli audit',
+          ]
+        : []),
       '',
     ].join('\n'),
   );
 
-  return audit.manifest.crxo.postureSummary.blockersCount > 0 ? 1 : 0;
+  // The report is updated, so the command succeeded. Publishing reports a
+  // commit, blockers included. Failing a build on blockers is the job of `audit`.
+  return 0;
 }
