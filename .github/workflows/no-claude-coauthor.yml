@@ -1,0 +1,42 @@
+name: No Claude co-author
+
+# Rob does not want Claude credited as a contributor on the public crxo-cli repo
+# (2026-12-08). GitHub turns a Co-Authored-By trailer with an anthropic.com
+# address, or a commit authored or committed with one, into the @claude
+# contributor. This fails a pull request that carries one, before it reaches main.
+# Source: scripts/public-cli/no-claude-coauthor.yml in the private crxo repo, which
+# scripts/sync-public-cli.mjs copies into crxo-cli/.github/workflows/ at each sync.
+# It does not run in crxo itself.
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  no-claude-coauthor:
+    name: No Claude co-author in commits
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+
+      - name: Check every commit in the pull request
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          bad=0
+          for c in $(git rev-list "$BASE..$HEAD"); do
+            people=$(git log -1 --format='%ae%n%ce' "$c")
+            trailers=$(git log -1 --format='%B' "$c" | grep -iE '^co-authored-by:.*@anthropic\.com' || true)
+            if printf '%s\n' "$people" | grep -qi '@anthropic\.com' || [ -n "$trailers" ]; then
+              echo "::error::Commit ${c:0:7} credits Claude. Reword it without the Co-Authored-By line (git commit --amend, or git rebase -i for older commits), then force-push the branch."
+              bad=1
+            fi
+          done
+          if [ "$bad" -eq 0 ]; then echo "No commit in this pull request credits Claude."; fi
+          exit "$bad"
