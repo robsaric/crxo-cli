@@ -4,6 +4,17 @@ All notable changes to `@crxo/cli` (CRXO: Continuous Risk & eXecution Oversight)
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.4.3 (unreleased)
+
+- `CRXO-002` flags an undated model name only where its provider publishes a dated snapshot that the name points to. `gpt-4o-mini`, `gpt-4.1`, `o3`, `claude-haiku-4-5` and the other aliases OpenAI and Anthropic list now fail the check, as `-latest` names already did. Full IDs without a date, such as `claude-sonnet-4-6` and `claude-opus-5-5`, still pass. A repo that calls one of these aliases gets a `CRXO-002` warning it did not get on 0.4.2.
+- `CRXO-002` flags every Claude model Anthropic lists as retired, from Claude 1 to Claude Sonnet 4.5, including `claude-sonnet-4-20250514`. Requests to a retired model fail. Claude 1 and Claude 2 IDs are now detected. A deprecated model that still serves, such as `claude-opus-4-5-20251101`, still passes.
+- The `CRXO-002` pass message says only what the check establishes: "None of the 3 model IDs found is a known alias, a -latest name or a deprecated or retired model." It used to say every ID was immutable, which covered names no provider list confirms.
+- An OpenAI o-series name counts as a model only when it is shaped like one (`o3`, `o3-mini`, `o1-2024-12-17`), and a bare `o1` or `o3` only as the value given to a model setting (`model: 'o3'`, `model="o1"`). A family prefix in a lookup table or a string such as `o365-tenant-acme` is no longer listed in the AI-BOM or flagged.
+- Claude Fable and Claude Mythos model IDs are now listed in the AI-BOM.
+- The `CRXO-002` fix text names `claude-haiku-4-5-20251001`, not the retired `claude-sonnet-4-20250514`.
+- A CAIQ row is filed as `NEEDS_OWNER_INPUT` when none of its mapped checks failed. `NEEDS_REMEDIATION` now means a mapped check failed. Reports from earlier versions still load.
+- `init --ci --advisory` and the README pin the Action built at 0.4.3 (`37edda8`), so a pull-request review runs the same checks as the CLI.
+
 ## 0.4.2 (2026-12-08)
 
 - `CRXO-026` no longer blocks on a download piped into `python -m json.tool`. That command formats JSON and runs nothing it is given. A download piped into a shell, or into `python`, `node`, `ruby`, `perl` or PowerShell, still blocks.

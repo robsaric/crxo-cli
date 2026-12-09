@@ -95,15 +95,98 @@ const ENV_SUBPROCESSOR_MAP: Array<{
   { pattern: /^RESEND_API_KEY$/i, name: 'Resend', category: 'cloud_hosting' },
 ];
 
+// Anthropic, https://platform.claude.com/docs/en/about-claude/model-deprecations
+// Every ID the page lists as retired on Anthropic-operated platforms as of
+// 2026-12-08: "Requests to retired models fail." claude-sonnet-4-5 is there as
+// "the same model's ID without a date". Deprecated models that still serve, such
+// as claude-opus-4-5-20251101 (retires January 22, 2027), are not listed here.
+const ANTHROPIC_RETIRED_MODELS = [
+  'claude-sonnet-4-5-20250929',
+  'claude-sonnet-4-5',
+  'claude-opus-4-1-20250805',
+  'claude-opus-4-20250514',
+  'claude-sonnet-4-20250514',
+  'claude-3-7-sonnet-20250219',
+  'claude-3-5-haiku-20241022',
+  'claude-3-haiku-20240307',
+  'claude-3-opus-20240229',
+  'claude-3-5-sonnet-20240620',
+  'claude-3-5-sonnet-20241022',
+  'claude-3-sonnet-20240229',
+  'claude-2.0',
+  'claude-2.1',
+  'claude-1.0',
+  'claude-1.1',
+  'claude-1.2',
+  'claude-1.3',
+  'claude-instant-1.0',
+  'claude-instant-1.1',
+  'claude-instant-1.2',
+];
+
 const DEPRECATED_MODELS = new Set([
   'gpt-4-0314',
   'gpt-4-0613',
   'gpt-3.5-turbo-0301',
   'gpt-3.5-turbo-0613',
-  'claude-2.0',
-  'claude-2.1',
-  'claude-instant-1.2',
+  ...ANTHROPIC_RETIRED_MODELS,
 ]);
+
+/*
+ * CRXO-002 calls a model name floating only where its provider publishes a dated
+ * snapshot that the name points to, or the name ends in -latest. A name without a
+ * date is not evidence by itself: Claude 4.6 and later publish undated full IDs.
+ * A name no provider list covers stays unflagged.
+ */
+
+// Anthropic, https://platform.claude.com/docs/en/about-claude/models/overview
+// The Alias column maps claude-haiku-4-5 to claude-haiku-4-5-20251001 and
+// claude-opus-4-5 to claude-opus-4-5-20251101. Claude 4.6 and later have no dated
+// full ID, so their undated names (claude-sonnet-4-6, claude-opus-5-5,
+// claude-fable-5-2 and so on) are full IDs, not aliases.
+const ANTHROPIC_FLOATING_ALIASES = ['claude-haiku-4-5', 'claude-opus-4-5'];
+
+// OpenAI, https://developers.openai.com/api/docs/models/<name>
+// Each page lists the name's snapshots and aliases. Every name here has at least
+// one published dated snapshot (for example gpt-4o-mini-2024-07-18). Names whose
+// page lists no snapshot (such as gpt-6.2-astra) are not aliases.
+const OPENAI_FLOATING_ALIASES = [
+  'gpt-3.5-turbo',
+  'gpt-4',
+  'gpt-4-turbo',
+  'gpt-4.1',
+  'gpt-4.1-mini',
+  'gpt-4.1-nano',
+  'gpt-4.5-preview',
+  'gpt-4o',
+  'gpt-4o-mini',
+  'gpt-5',
+  'gpt-5-mini',
+  'gpt-5-nano',
+  'gpt-5.1',
+  'gpt-5.2',
+  'o1',
+  'o1-mini',
+  'o3',
+  'o3-mini',
+  'o3-pro',
+  'o4-mini',
+];
+
+// Google, https://ai.google.dev/gemini-api/docs/models ("Model version name patterns"):
+// a stable name points to one model; only -latest names are hot-swapped.
+// Mistral AI, https://docs.mistral.ai/getting-started/models/models_overview/ :
+// -latest API names point to a dated version.
+// Both are covered by the -latest suffix check below.
+const FLOATING_MODEL_ALIASES: ReadonlySet<string> = new Set([
+  ...ANTHROPIC_FLOATING_ALIASES,
+  ...OPENAI_FLOATING_ALIASES,
+]);
+
+function isFloatingModelAlias(modelId: string): boolean {
+  const id = modelId.toLowerCase();
+  return id.endsWith('-latest') || FLOATING_MODEL_ALIASES.has(id);
+}
 
 function isExcludedSourceForRuntimeHeuristics(relPath: string): boolean {
   const lower = relPath.toLowerCase();
@@ -246,6 +329,21 @@ function findLineNumber(content: string, index: number): number {
     if (content.charCodeAt(i) === 10) line += 1;
   }
   return line;
+}
+
+/**
+ * OpenAI o-series names are short and collide with ordinary strings: a family
+ * prefix in a lookup table ('o3') or a product string ('o365-tenant-acme'). A
+ * match counts only when it is shaped like an o-series ID, and a bare name such
+ * as 'o3' only as the value given to a model setting (model: 'o3', model="o3",
+ * OPENAI_MODEL ?? 'o3'). `index` is the position of the opening quote.
+ */
+function isOSeriesModelReference(modelId: string, content: string, index: number): boolean {
+  if (!/^o\d/i.test(modelId)) return true;
+  if (!/^o\d(?:-[a-z0-9.-]+)?$/i.test(modelId)) return false;
+  if (!/^o\d$/i.test(modelId)) return true;
+  const before = content.slice(content.lastIndexOf('\n', index - 1) + 1, index);
+  return /model\w*['"]?\s*(?:[:=]|\?\?|\|\|)\s*$/i.test(before);
 }
 
 function mcpCommandOrOrigin(command: string, url: string): string {
@@ -417,7 +515,7 @@ export function runAllCrxoRules(ctx: ScannedRepoContext): RuleExecutionOutput {
 
   // --- CRXO-002: Immutable Model Version Pinning ---
   const modelRegex =
-    /['"`]((?:gpt-4o|gpt-4\.1|gpt-4\.5|gpt-5|gpt-4|gpt-3\.5-turbo|o1|o3|o4|claude-(?:3|4|sonnet|opus|haiku|instant)|gemini-(?:1\.5|2\.[05]|3\.[05]|pro|flash)|mistral-(?:large|medium|small)|deepseek-(?:chat|reasoner|r1)|llama-3(?:\.\d)?)[a-zA-Z0-9._-]*)['"`]/g;
+    /['"`]((?:gpt-4o|gpt-4\.1|gpt-4\.5|gpt-5|gpt-4|gpt-3\.5-turbo|o1|o3|o4|claude-(?:1|2|3|4|sonnet|opus|haiku|fable|mythos|instant)|gemini-(?:1\.5|2\.[05]|3\.[05]|pro|flash)|mistral-(?:large|medium|small)|deepseek-(?:chat|reasoner|r1)|llama-3(?:\.\d)?)[a-zA-Z0-9._-]*)['"`]/g;
   const mutableModelEvidence: string[] = [];
   const pinnedModelEvidence: string[] = [];
 
@@ -428,8 +526,9 @@ export function runAllCrxoRules(ctx: ScannedRepoContext): RuleExecutionOutput {
     while ((match = modelRegex.exec(file.content)) !== null) {
       const modelId = match[1];
       if (!modelId) continue;
+      if (!isOSeriesModelReference(modelId, file.content, match.index)) continue;
       const line = findLineNumber(file.content, match.index);
-      const isMutable = /-latest$/i.test(modelId) || modelId === 'gpt-4o' || modelId === 'gpt-4';
+      const isMutable = isFloatingModelAlias(modelId);
       const isDeprecated = DEPRECATED_MODELS.has(modelId.toLowerCase());
       const provider = modelId.startsWith('claude')
         ? 'Anthropic'
@@ -461,6 +560,7 @@ export function runAllCrxoRules(ctx: ScannedRepoContext): RuleExecutionOutput {
   }
 
   const crxo002Passed = mutableModelEvidence.length === 0;
+  const distinctModelIds = new Set(detectedModels.map((m) => m.modelId.toLowerCase())).size;
   findings.push({
     ruleId: 'CRXO-002',
     title: CRXO_RULES_BY_ID['CRXO-002'].title,
@@ -468,11 +568,14 @@ export function runAllCrxoRules(ctx: ScannedRepoContext): RuleExecutionOutput {
     severity: crxo002Passed ? 'pass' : 'warning',
     passed: crxo002Passed,
     evidenceFiles: dedupe(crxo002Passed ? pinnedModelEvidence : mutableModelEvidence),
+    // The pass wording claims only what the lists above establish.
     summary: crxo002Passed
-      ? detectedModels.length > 0
-        ? `All ${detectedModels.length} referenced model IDs use immutable versioned identifiers.`
-        : 'No mutable -latest or deprecated model aliases detected in source files.'
-      : `Found ${mutableModelEvidence.length} mutable or deprecated model alias reference(s).`,
+      ? distinctModelIds > 1
+        ? `None of the ${distinctModelIds} model IDs found is a known alias, a -latest name or a deprecated or retired model.`
+        : distinctModelIds === 1
+          ? 'The model ID found is not a known alias, a -latest name or a deprecated or retired model.'
+          : 'No mutable -latest or deprecated model aliases detected in source files.'
+      : `Found ${mutableModelEvidence.length} ${mutableModelEvidence.length === 1 ? 'reference' : 'references'} to a model alias, a -latest name or a deprecated or retired model.`,
     remediation: crxo002Passed ? undefined : CRXO_RULES_BY_ID['CRXO-002'].remediation,
   });
 

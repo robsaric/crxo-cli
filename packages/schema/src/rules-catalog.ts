@@ -64,7 +64,7 @@ export const CRXO_RULES_CATALOG: readonly CrxoRuleDefinition[] = [
     description:
       'Checks referenced model identifiers for immutable dated/versioned IDs instead of mutable -latest aliases.',
     remediation:
-      'Pin explicit dated model identifiers (for example gpt-4o-2024-11-20 or claude-sonnet-4-20250514) instead of mutable -latest tags.',
+      'Pin the fixed model ID the provider publishes (for example gpt-4o-2024-11-20 or claude-haiku-4-5-20251001) instead of a -latest tag or an alias.',
   },
   {
     ruleId: 'CRXO-003',

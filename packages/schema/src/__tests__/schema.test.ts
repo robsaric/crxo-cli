@@ -12,6 +12,40 @@ import {
   buildCaiqBaselineAnswers,
 } from '../index';
 
+describe('CAIQ baseline answer status', () => {
+  function findingsWith(failed: string[]) {
+    return CRXO_RULES_CATALOG.map((r) => ({
+      ruleId: r.ruleId,
+      title: r.title,
+      caiqControlId: r.caiqControlId,
+      severity: failed.includes(r.ruleId) ? ('warning' as const) : ('pass' as const),
+      passed: !failed.includes(r.ruleId),
+      evidenceFiles: ['package.json'],
+      summary: `${r.title} checked.`,
+    }));
+  }
+  const build = (failed: string[]) =>
+    buildCaiqBaselineAnswers({ findings: findingsWith(failed), subprocessors: [], mcpServers: [], commitSha: '1a2b3c4d5e6f7a8b' });
+
+  it('files a row with no failed mapped check as needing owner input', () => {
+    // CAIQ-AI-21 is policy only, with no mapped checks.
+    const row = build([]).find((a) => a.questionId === 'CAIQ-AI-21');
+    expect(row?.status).toBe('NEEDS_OWNER_INPUT');
+    expect(row?.answer).toBe('Needs owner input. The available evidence does not establish this answer.');
+  });
+
+  it('keeps needs remediation for a row whose mapped check failed', () => {
+    // CAIQ-AI-03 maps to CRXO-003 only.
+    const row = build(['CRXO-003']).find((a) => a.questionId === 'CAIQ-AI-03');
+    expect(row?.status).toBe('NEEDS_REMEDIATION');
+    expect(row?.answer).toBe('Review CRXO-003 and confirm the answer with the owner.');
+  });
+
+  it('never files needs remediation when every mapped check passed', () => {
+    expect(build([]).some((a) => a.status === 'NEEDS_REMEDIATION')).toBe(false);
+  });
+});
+
 function buildValidManifest() {
   const findings = CRXO_RULES_CATALOG.map((r) => ({
     ruleId: r.ruleId,
@@ -154,6 +188,17 @@ describe('@crxo/schema', () => {
     };
     const parsed = CycloneDxAiBomSchema.safeParse(manifest);
     expect(parsed.success).toBe(true);
+  });
+
+  it('accepts stored CAIQ rows filed as needs remediation and new rows filed as needs owner input', () => {
+    const withStatus = (status: string) => {
+      const manifest = JSON.parse(JSON.stringify(buildValidManifest()));
+      manifest.crxo.caiqBaselineAnswers[0].status = status;
+      return CycloneDxAiBomSchema.safeParse(manifest).success;
+    };
+    expect(withStatus('NEEDS_REMEDIATION')).toBe(true);
+    expect(withStatus('NEEDS_OWNER_INPUT')).toBe(true);
+    expect(withStatus('UNKNOWN')).toBe(false);
   });
 
   it('rejects unexpected keys or raw file contents (Zero Source-Code Upload invariant)', () => {

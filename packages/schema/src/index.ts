@@ -65,7 +65,8 @@ export const CaiqBaselineAnswerSchema = z
     domain: z.string().min(1).max(120),
     question: z.string().min(1).max(500),
     answer: z.string().min(1).max(1200),
-    status: z.enum(['VERIFIED_IN_CODE', 'DECLARED_POLICY', 'NEEDS_REMEDIATION']),
+    // NEEDS_OWNER_INPUT is written from CLI 0.4.3; earlier reports use NEEDS_REMEDIATION for those rows.
+    status: z.enum(['VERIFIED_IN_CODE', 'DECLARED_POLICY', 'NEEDS_REMEDIATION', 'NEEDS_OWNER_INPUT']),
     citations: z.array(z.string().max(260)).max(20),
   })
   .strict();

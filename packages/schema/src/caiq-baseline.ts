@@ -21,7 +21,11 @@ export interface CaiqBaselineAnswer {
   domain: string;
   question: string;
   answer: string;
-  status: 'VERIFIED_IN_CODE' | 'DECLARED_POLICY' | 'NEEDS_REMEDIATION';
+  /**
+   * NEEDS_OWNER_INPUT is written from CLI 0.4.3. Reports from earlier versions
+   * file those rows as NEEDS_REMEDIATION and stay valid.
+   */
+  status: 'VERIFIED_IN_CODE' | 'DECLARED_POLICY' | 'NEEDS_REMEDIATION' | 'NEEDS_OWNER_INPUT';
   citations: string[];
 }
 
@@ -474,13 +478,18 @@ export function buildCaiqBaselineAnswers(params: {
       };
     }
 
-    // Version 1 has no distinct unknown enum. Avoid inventing failures in prose.
+    // A row needs remediation only when one of its mapped checks failed.
+    // Otherwise the evidence does not settle it and the owner answers it.
     const gaps = mappedFindings.filter(f => !f.passed).map(f => f.ruleId);
+    if (gaps.length > 0) {
+      return {
+        ...row, citations: Array.from(citations), status: 'NEEDS_REMEDIATION',
+        answer: `Review ${gaps.join(', ')} and confirm the answer with the owner.`,
+      };
+    }
     return {
-      ...row, citations: Array.from(citations), status: 'NEEDS_REMEDIATION',
-      answer: gaps.length > 0
-        ? `Review ${gaps.join(', ')} and confirm the answer with the owner.`
-        : 'Needs owner input. The available evidence does not establish this answer.',
+      ...row, citations: Array.from(citations), status: 'NEEDS_OWNER_INPUT',
+      answer: 'Needs owner input. The available evidence does not establish this answer.',
     };
   });
 }

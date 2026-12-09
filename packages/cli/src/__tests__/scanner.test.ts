@@ -298,7 +298,7 @@ class Document:
 router = APIRouter()
 @router.post("/v1/chat")
 async def chat_endpoint():
-    return {"model": "claude-sonnet-4-5-20250929", "max_tokens": 1024}
+    return {"model": "claude-sonnet-4-6", "max_tokens": 1024}
 `,
     );
     writeRel(
@@ -413,7 +413,7 @@ pub fn router() -> Router {
 }
 async fn handle_webhook(mac: hmac::Hmac<sha2::Sha256>, sig: &[u8]) -> &'static str {
     let _ = mac.verify_slice(sig);
-    "claude-sonnet-4-5-20250929"
+    "claude-sonnet-4-6"
 }
 `,
     );
@@ -746,5 +746,136 @@ END $$;`;
     const rule = runDeterministicAudit({ cwd: repo }).findings.find((f) => f.ruleId === 'CRXO-015');
     expect(rule?.passed).toBe(false);
     expect(rule?.evidenceFiles).toEqual(['supabase/migrations/20250101000000_schema.sql (public.notes missing RLS)']);
+  });
+});
+
+describe('CRXO-002 model pinning', () => {
+  /** Scans a repository whose only model reference is the given ID. */
+  function scanModel(modelId: string) {
+    const repo = makeTempRepo();
+    writeRel(repo, 'package.json', JSON.stringify({ name: 'model-pin', version: '1.0.0' }));
+    writeRel(repo, 'src/llm.ts', `export const MODEL = '${modelId}';\n`);
+    const result = runDeterministicAudit({ cwd: repo });
+    const component = result.manifest.components.find(
+      (c) => c.type === 'machine-learning-model' && c.name === modelId,
+    );
+    return {
+      passed: result.findings.find((f) => f.ruleId === 'CRXO-002')?.passed,
+      detected: component !== undefined,
+      publisher: component?.publisher,
+      mutableAlias: component?.properties?.find((p) => p.name === 'crxo:mutableAlias')?.value,
+    };
+  }
+
+  // Each of these undated names is documented by its provider as pointing to a dated snapshot.
+  it.each(['gpt-4o-mini', 'gpt-4o', 'gpt-4.1', 'gpt-5', 'o4-mini', 'claude-haiku-4-5', 'claude-opus-4-5'])(
+    'flags %s as a floating alias of a published dated snapshot',
+    (modelId) => {
+      expect(scanModel(modelId)).toMatchObject({ passed: false, detected: true, mutableAlias: 'true' });
+    },
+  );
+
+  it.each(['claude-3-5-sonnet-latest', 'mistral-large-latest', 'gemini-flash-latest'])('flags the -latest tag %s', (modelId) => {
+    expect(scanModel(modelId)).toMatchObject({ passed: false, detected: true, mutableAlias: 'true' });
+  });
+
+  it('still flags a deprecated dated snapshot', () => {
+    expect(scanModel('gpt-4-0613')).toMatchObject({ passed: false, detected: true, mutableAlias: 'false' });
+  });
+
+  // Claude 4.6 and later publish undated full IDs: no date does not mean floating.
+  it.each([
+    'claude-sonnet-4-6',
+    'claude-opus-4-8',
+    'claude-opus-5-5',
+    'claude-sonnet-5-5',
+    'claude-haiku-5-5',
+    'claude-fable-5-2',
+    'claude-mythos-5-2',
+    'claude-fable-5',
+  ])('passes the full Claude ID %s and lists it in the AI-BOM', (modelId) => {
+    expect(scanModel(modelId)).toMatchObject({ passed: true, detected: true, publisher: 'Anthropic', mutableAlias: 'false' });
+  });
+
+  it.each(['claude-haiku-4-5-20251001', 'gpt-4o-mini-2024-07-18', 'gpt-4o-2024-11-20'])('passes the dated snapshot %s', (modelId) => {
+    expect(scanModel(modelId)).toMatchObject({ passed: true, detected: true, mutableAlias: 'false' });
+  });
+
+  // Anthropic's model deprecations page lists these as retired: requests to them fail.
+  it.each([
+    'claude-sonnet-4-5-20250929',
+    'claude-sonnet-4-5',
+    'claude-opus-4-1-20250805',
+    'claude-sonnet-4-20250514',
+    'claude-opus-4-20250514',
+    'claude-3-7-sonnet-20250219',
+    'claude-3-5-haiku-20241022',
+    'claude-3-haiku-20240307',
+    'claude-3-opus-20240229',
+    'claude-3-5-sonnet-20241022',
+  ])('flags the retired Claude model %s', (modelId) => {
+    expect(scanModel(modelId)).toMatchObject({ passed: false, detected: true, publisher: 'Anthropic', mutableAlias: 'false' });
+  });
+
+  it.each(['claude-2.1', 'claude-2.0', 'claude-1.3', 'claude-instant-1.2'])('detects and flags the retired Claude model %s', (modelId) => {
+    expect(scanModel(modelId)).toMatchObject({ passed: false, detected: true, publisher: 'Anthropic' });
+  });
+
+  // Deprecated is not retired: Claude Opus 4.5 is still served until January 22, 2027.
+  it('passes the deprecated but still served claude-opus-4-5-20251101', () => {
+    expect(scanModel('claude-opus-4-5-20251101')).toMatchObject({ passed: true, detected: true });
+  });
+
+  function crxo002(source: string) {
+    const repo = makeTempRepo();
+    writeRel(repo, 'package.json', JSON.stringify({ name: 'model-pin', version: '1.0.0' }));
+    writeRel(repo, 'src/llm.ts', source);
+    return runDeterministicAudit({ cwd: repo }).findings.find((f) => f.ruleId === 'CRXO-002');
+  }
+
+  it('claims only what the lists establish when every model ID passes', () => {
+    expect(crxo002("export const A = 'claude-sonnet-4-6';\nexport const B = 'deepseek-chat';\n")?.summary).toBe(
+      'None of the 2 model IDs found is a known alias, a -latest name or a deprecated or retired model.',
+    );
+    expect(crxo002("export const A = 'claude-sonnet-4-6';\nexport const B = 'claude-sonnet-4-6';\n")?.summary).toBe(
+      'The model ID found is not a known alias, a -latest name or a deprecated or retired model.',
+    );
+  });
+
+  it('counts each failing reference and lists where it is', () => {
+    const finding = crxo002("export const A = 'claude-sonnet-4-20250514';\nexport const B = 'gpt-4o-mini';\n");
+    expect(finding?.summary).toBe('Found 2 references to a model alias, a -latest name or a deprecated or retired model.');
+    expect(finding?.evidenceFiles).toEqual(['src/llm.ts:1 (claude-sonnet-4-20250514)', 'src/llm.ts:2 (gpt-4o-mini)']);
+    expect(crxo002("export const A = 'gpt-4o-mini';\n")?.summary).toBe(
+      'Found 1 reference to a model alias, a -latest name or a deprecated or retired model.',
+    );
+  });
+
+  // o-series names are short and collide with ordinary strings. Taken from CRXO's own disclosure.ts.
+  it('does not take an o-series family prefix or an o365 string for a model', () => {
+    const source = [
+      "const MODEL_FAMILIES = new Set(['gpt', 'o1', 'o3', 'o4', 'claude']);",
+      '// any literal that starts like one matches ("o365-tenant-acme" starts with "o3")',
+      "export const TENANT = 'o365-tenant-acme';",
+    ].join('\n');
+    const finding = crxo002(`${source}\n`);
+    expect(finding?.passed).toBe(true);
+    expect(finding?.evidenceFiles).toEqual([]);
+  });
+
+  it.each([
+    "const res = await client.responses.create({ model: 'o3', input });",
+    "const res = await client.responses.create({\n  input,\n  model: 'o3',\n});",
+    "response = client.responses.create(model=\"o1\", input=text)",
+    "const body = { \"model\": \"o3\", input };",
+    "const res = await client.responses.create({ model: process.env.OPENAI_MODEL ?? 'o3', input });",
+  ])('still flags a bare o-series alias passed as the model: %s', (source) => {
+    const finding = crxo002(`${source}\n`);
+    expect(finding?.passed).toBe(false);
+    expect(finding?.evidenceFiles).toHaveLength(1);
+  });
+
+  it.each(['o3-mini', 'o4-mini', 'o1-2024-12-17', 'o3-pro'])('counts the o-series ID %s wherever it appears', (modelId) => {
+    expect(scanModel(modelId)).toMatchObject({ detected: true, publisher: 'OpenAI' });
   });
 });
