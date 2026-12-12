@@ -107,7 +107,7 @@ export const CRXO_RULES_CATALOG: readonly CrxoRuleDefinition[] = [
     title: 'MCP Server & Transport Inventory',
     caiqControlId: 'MCP-01',
     domain: 'Application & Interface Security',
-    owaspAgenticRef: 'ASI02 Tool Misuse',
+    owaspAgenticRef: 'ASI04 Agentic Supply Chain Vulnerabilities',
     defaultFailSeverity: 'info',
     targetFiles: '.mcp.json, .cursor/mcp.json, .claude/settings.json',
     description:
@@ -120,7 +120,7 @@ export const CRXO_RULES_CATALOG: readonly CrxoRuleDefinition[] = [
     title: 'MCP Supply Chain Version Pinning (CVE-2026-47751)',
     caiqControlId: 'MCP-02',
     domain: 'Supply Chain & Model Security',
-    owaspAgenticRef: 'ASI04 Agentic Supply Chain',
+    owaspAgenticRef: 'ASI04 Agentic Supply Chain Vulnerabilities',
     defaultFailSeverity: 'blocker',
     targetFiles: '.mcp.json, .cursor/mcp.json, .claude/settings.json',
     description:
@@ -133,7 +133,7 @@ export const CRXO_RULES_CATALOG: readonly CrxoRuleDefinition[] = [
     title: 'MCP Least-Privilege Execution Guardrails (CVE-2025-59536)',
     caiqControlId: 'MCP-03',
     domain: 'Model Security & IAM',
-    owaspAgenticRef: 'ASI05 Unexpected Code Execution',
+    owaspAgenticRef: 'ASI05 Unexpected Code Execution (RCE)',
     defaultFailSeverity: 'blocker',
     targetFiles: '.claude/settings.json, .mcp.json, .agents/',
     description:
@@ -146,7 +146,7 @@ export const CRXO_RULES_CATALOG: readonly CrxoRuleDefinition[] = [
     title: 'MCP & Agent Config Secret Hygiene (CVE-2026-21852)',
     caiqControlId: 'IAM-04',
     domain: 'Identity & Access Management',
-    owaspAgenticRef: 'ASI03 Identity/Privilege Abuse',
+    owaspAgenticRef: 'ASI03 Identity and Privilege Abuse',
     defaultFailSeverity: 'blocker',
     targetFiles: 'All MCP & agent JSON/YAML files',
     description:
@@ -159,7 +159,7 @@ export const CRXO_RULES_CATALOG: readonly CrxoRuleDefinition[] = [
     title: 'Coding-Agent Context Isolation (.agentignore)',
     caiqControlId: 'DSP-07',
     domain: 'Data Security & Privacy',
-    owaspAgenticRef: 'ASI06 Memory/Context Poisoning',
+    owaspAgenticRef: 'LLM02:2026 Sensitive Information Disclosure',
     defaultFailSeverity: 'warning',
     targetFiles: '.agentignore, .claudeignore, .cursorignore',
     description:
@@ -305,7 +305,7 @@ export const CRXO_RULES_CATALOG: readonly CrxoRuleDefinition[] = [
     title: 'Remote MCP Endpoint Domain Allowlist (SEP-2640)',
     caiqControlId: 'MCP-04',
     domain: 'Supply Chain & Model Security',
-    owaspAgenticRef: 'ASI02 Tool Misuse / ASI04 Supply Chain',
+    owaspAgenticRef: 'ASI02 Tool Misuse and Exploitation / ASI04 Agentic Supply Chain Vulnerabilities',
     defaultFailSeverity: 'warning',
     targetFiles: '.mcp.json, .cursor/mcp.json, .claude/settings.json, crxo.config.json',
     description:
@@ -318,7 +318,7 @@ export const CRXO_RULES_CATALOG: readonly CrxoRuleDefinition[] = [
     title: 'AI Tool-Call Tenant & Session Authorization Gate',
     caiqControlId: 'IAM-06',
     domain: 'Identity & Access Management',
-    owaspAgenticRef: 'ASI03 Identity & Privilege Abuse',
+    owaspAgenticRef: 'ASI03 Identity and Privilege Abuse',
     defaultFailSeverity: 'blocker',
     targetFiles: '*.ts, *.tsx, *.py, *.rs (AI tool definitions)',
     description:
@@ -357,7 +357,7 @@ export const CRXO_RULES_CATALOG: readonly CrxoRuleDefinition[] = [
     title: 'Agent Skill & Prompt-File Supply Chain Audit (ToxicSkills)',
     caiqControlId: 'MCP-05',
     domain: 'Model & Agent Security',
-    owaspAgenticRef: 'OWASP AST01 / ASI06 Context Poisoning',
+    owaspAgenticRef: 'OWASP AST01 / ASI06 Memory & Context Poisoning',
     defaultFailSeverity: 'blocker',
     targetFiles: '.claude/skills/*.md, .agents/skills/*.md, .cursor/rules/*.mdc, skills/**/SKILL.md, CLAUDE.md, AGENTS.md',
     description:

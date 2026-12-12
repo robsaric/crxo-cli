@@ -2,7 +2,7 @@
 
 [![CRXO AI Trust Score (live badge on crxo.com)](https://crxo.com/trust/crxo/badge.svg)](https://crxo.com/trust/crxo)
 
-**Score your AI codebase in 15 seconds.** One command, 26 deterministic checks, zero source code uploaded. Enterprise buyers ask which models, data-retention flags, and agent tools your product ships, and static SOC 2 spreadsheets go stale on the next pull request. CRXO scans your repo locally and turns each Git commit into verifiable buyer proof (`AI-TRUST.md`, a CycloneDX 1.7 AI-BOM, and an optional hosted report).
+**Score your AI codebase in 16 seconds.** One command, 26 deterministic checks, zero source code uploaded. Enterprise buyers ask which models, data-retention flags, and agent tools your product ships, and static SOC 2 spreadsheets go stale on the next pull request. CRXO scans your repo locally and turns each Git commit into verifiable buyer proof (`AI-TRUST.md`, a CycloneDX 1.7 AI-BOM, and an optional hosted report).
 
 `MIT` | `Node >=20` | `TypeScript, JavaScript, Python, Rust` | `Zero upload` | `Zero LLM tokens`
 
@@ -92,6 +92,8 @@ npx @crxo/cli init --ci --advisory --json
 npx @crxo/cli audit --scorecard-2027
 # Install the /crxo agent skill (external skills CLI)
 npx skills add robsaric/crxo-cli
+# Or as a Claude Code plugin
+claude plugin marketplace add robsaric/crxo-cli && claude plugin install crxo@crxo
 ```
 
 <details><summary>Upgrading from 0.3</summary>

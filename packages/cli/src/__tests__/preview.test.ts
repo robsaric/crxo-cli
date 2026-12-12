@@ -3,7 +3,9 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { CycloneDxAiBomSchema, PreviewCreateRequestSchema } from '@crxo/schema';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { executeAuditCommand } from '../commands/audit';
 import { executePreviewCommand } from '../commands/preview';
 import { executePublishCommand } from '../commands/publish';
 import { runDeterministicAudit } from '../scanner';
@@ -64,6 +66,18 @@ describe('preview and publication safeguards', () => {
     expect(fs.readFileSync(path.join(cwd, 'AI-TRUST.md'), 'utf8')).toBe('previous report');
   });
 
+  // The buyer request crxo.com/mcp writes asks a vendor to run only this command
+  // and reply with the link it prints.
+  it('runs a buyer request on a repo with blockers: sends the ref, prints the link, writes nothing in the repo', async () => {
+    commit('app');
+    expect(runDeterministicAudit({ cwd, commit: 'HEAD' }).manifest.crxo.postureSummary.blockersCount).toBeGreaterThan(0);
+
+    expect(await executePreviewCommand({ cwd, apiBaseUrl, openBrowser: false, refSource: 'buyer-mcp:pippen.ai' })).toBe(0);
+    expect(uploaded()).toMatchObject({ refSource: 'buyer-mcp:pippen.ai' });
+    expect(process.stdout.write).toHaveBeenCalledWith(expect.stringContaining('read it for 48 hours'));
+    expect(git('status', '--porcelain', '--ignored')).toBe('');
+  });
+
   it('keeps dirty changes unbound and leaves legacy credentials untouched with a warning', async () => {
     commit('before');
     fs.writeFileSync(path.join(cwd, 'package.json'), '{"name":"draft","dependencies":{"openai":"1.0.0"}}');
@@ -91,6 +105,65 @@ describe('preview and publication safeguards', () => {
     expect(await preview()).toBe(0);
     expect(fs.readdirSync(dir)).toHaveLength(2);
     expect(git('status', '--porcelain')).toBe('');
+  });
+
+  // The skill says preview sends the sanitized manifest (what .crxo/ai-trust.json holds) and no
+  // source code. Each marker sits only in source text: a comment, a string, a .env value, an MCP
+  // config value and an agent instruction file. The test fails if a marker or a source line
+  // reaches the request.
+  it('sends the manifest an audit writes and no source text', async () => {
+    const source = [
+      "import OpenAI from 'openai';",
+      '// marker-comment-5d1f explains how a reply is drafted',
+      'const client = new OpenAI();',
+      'export async function draftReply(ticket: string) {',
+      "  const style = 'marker-literal-9c2e keep replies short';",
+      "  return client.chat.completions.create({ model: 'gpt-4o-mini', messages: [{ role: 'system', content: style }, { role: 'user', content: ticket }] });",
+      '}',
+    ].join('\n') + '\n';
+    const files: Record<string, string> = {
+      'src/reply.ts': source,
+      '.env.example': 'OPENAI_API_KEY=marker-env-example-3a7b\n',
+      '.mcp.json': JSON.stringify({ mcpServers: { files: {
+        command: 'npx', args: ['-y', '@modelcontextprotocol/server-filesystem@0.6.2', '.'],
+        env: { FILES_ROOT_LABEL: 'marker-mcp-env-62d0' },
+      } } }, null, 2) + '\n',
+      'CLAUDE.md': '# Notes\n\nmarker-agent-note-8b4e: answer in short sentences.\n',
+      '.gitignore': '.env\n',
+    };
+    for (const [file, text] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(cwd, file)), { recursive: true });
+      fs.writeFileSync(path.join(cwd, file), text);
+    }
+    fs.writeFileSync(path.join(cwd, '.env'), 'OPENAI_API_KEY=marker-dotenv-41e8\n');
+    git('add', '.');
+    const sha = commit('app');
+
+    executeAuditCommand({ cwd, commit: 'HEAD', json: false, writeOutputs: true });
+    const written = JSON.parse(fs.readFileSync(path.join(cwd, '.crxo/ai-trust.json'), 'utf8'));
+    expect(await preview()).toBe(0);
+    expect(send).toHaveBeenCalledTimes(1);
+    const [url, init] = send.mock.calls[0]!;
+    expect(url).toBe(`${apiBaseUrl}/api/v1/previews`);
+
+    // The body is the manifest, the claim digest and the ref, and nothing else.
+    const body = PreviewCreateRequestSchema.parse(uploaded());
+    expect(Object.keys(uploaded()).sort()).toEqual(['claimTokenHash', 'manifest', 'refSource']);
+    const sameScan = (m: ReturnType<typeof CycloneDxAiBomSchema.parse>) => ({
+      ...m, serialNumber: '', metadata: { ...m.metadata, timestamp: '' }, crxo: { ...m.crxo, scannedAt: '' },
+    });
+    expect(body.manifest.crxo.commitSha).toBe(sha);
+    expect(sameScan(body.manifest)).toEqual(sameScan(CycloneDxAiBomSchema.parse(written)));
+
+    const request = [String(url), JSON.stringify(init.headers), String(init.body)].join('\n');
+    for (const marker of ['marker-comment-5d1f', 'marker-literal-9c2e', 'marker-env-example-3a7b',
+      'marker-dotenv-41e8', 'marker-mcp-env-62d0', 'marker-agent-note-8b4e']) {
+      expect(request).not.toContain(marker);
+    }
+    for (const line of source.split('\n').map((l) => l.trim()).filter((l) => l.length >= 16)) {
+      expect(request).not.toContain(line);
+      expect(request).not.toContain(JSON.stringify(line).slice(1, -1));
+    }
   });
 
   it('can explicitly share HEAD despite local edits and explains ownership only on enabled hosts', async () => {

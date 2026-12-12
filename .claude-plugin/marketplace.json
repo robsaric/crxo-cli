@@ -1,0 +1,15 @@
+{
+  "name": "crxo",
+  "description": "CRXO for Claude Code: 26 deterministic AI security checks on your repository, with no source code uploaded.",
+  "owner": {
+    "name": "CRXO",
+    "url": "https://crxo.com"
+  },
+  "plugins": [
+    {
+      "name": "crxo",
+      "source": "./plugins/crxo",
+      "description": "Run CRXO's 26 deterministic AI security checks with npx @crxo/cli@0.4.4, then fix what fails."
+    }
+  ]
+}

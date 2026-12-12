@@ -35,7 +35,7 @@ function printHelp(): void {
       '  npx @crxo/cli publish --token <CRXO_CI_TOKEN> [--slug <slug>] [--with-sarif <path>] [--with-promptfoo <path>] [--api-url <url>]',
       '',
       'Commands:',
-      '  audit (check)  Run 26 deterministic local AI procurement checks (<5s, zero source upload)',
+      '  audit (check)  Run 26 deterministic local AI procurement checks (zero source upload)',
       '  review         Compare committed revisions and identify buyer answers to revisit',
       '  init           Add local defaults. --ci enforces checks with SARIF and optional publish.',
       '                 --ci --advisory adds a separate read-only release review.',
@@ -58,9 +58,12 @@ async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const command = args[0];
 
-  if (command === '--help' || command === '-h' || command === 'help') {
+  // --help anywhere prints the usage and does nothing else: `audit --help` used to run a
+  // scan and write AI-TRUST.md into the folder.
+  if (command === 'help' || args.includes('--help') || args.includes('-h')) {
     printHelp();
-    process.exit(0);
+    process.exitCode = 0;
+    return;
   }
 
   if (command === '--version' || command === '-v' || command === 'version') {

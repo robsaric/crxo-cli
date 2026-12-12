@@ -4,7 +4,40 @@ All notable changes to `@crxo/cli` (CRXO: Continuous Risk & eXecution Oversight)
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## 0.4.3 (unreleased)
+## 0.4.4 (2026-12-11)
+
+A small release. The checks themselves are the 0.4.3 code, unchanged. A repository gets a different result in two places: where 0.4.3 stopped with an error, and where `crxo.config.json` holds a field of the wrong type. It fixes three inputs that stopped the audit and fixes `--help`. No check was added or removed.
+
+- An `.mcp.json` that holds `null`, an MCP server under an empty name (reported as `(unnamed)`), and a `crxo.config.json` field of the wrong type, such as a number as `projectSlug`, no longer stop the audit. A config field of the wrong type is ignored. That holds for a value 0.4.3 accepted too: a deletion period written as `"30"` or a kill switch name written as `true` does not count, so `CRXO-020` or `CRXO-025` can fail where 0.4.3 passed.
+- `crxo audit --help` prints the usage. It used to run a scan and write `AI-TRUST.md`. The usage no longer states a run time, since none was measured on 0.4.4.
+- The `AI-TRUST.md` footer no longer offers a 15-row buyer questionnaire. It says what `npx @crxo/cli preview` gives you: an unlisted 48-hour score link on `crxo.com`.
+- The `ASI` titles in the check catalog and the SARIF rule tags now match OWASP's published titles. `CRXO-006` now cites `ASI04 Agentic Supply Chain Vulnerabilities` instead of `ASI02`, and `CRXO-010` cites `LLM02:2026 Sensitive Information Disclosure` instead of `ASI06`. `CRXO-021` keeps `LLM10:2026 Improper Output Handling`, which is correct in OWASP's current Top 10 for LLM Applications 2026.
+- **Skill**: every command pins @crxo/cli@0.4.4; says 26 checks (CRXO-001 to CRXO-026); MIT; Codex installs to .agents/skills/crxo/SKILL.md, where Codex reads skills; the 15-row questionnaire offer is gone.
+- **Claude Code plugin**: robsaric/crxo-cli is its own marketplace: claude plugin marketplace add robsaric/crxo-cli, then claude plugin install crxo@crxo.
+- **Speed**: one measured claim, 16 seconds for a cold npx run with the download, measured on 0.4.3. Not measured again on 0.4.4.
+
+Known limits, unchanged from 0.4.3:
+
+- The false alarms found by scanning 100 public AI repositories with 0.4.3 are still there. A first set of fixes removed them but also let real findings pass, so it is held back for 0.4.5. The limits of the blocker checks known on 2026-12-11 are listed below. On the warning checks, among them: `CRXO-002` flags a model name in a comment or a docstring, and `CRXO-003` fails a Chat Completions call that sets no `store` flag.
+- A blocker check can fail where it should pass:
+  - `CRXO-004`: a listed proxy name inside a longer word, or inside a project's own name used as plain text.
+  - `CRXO-007`: an MCP config kept as test input under `tests/fixtures`.
+  - `CRXO-009`: a made-up placeholder key in an MCP config kept as a test fixture.
+  - `CRXO-011`: it passes only on a line of the root `.gitignore` that starts with `.env` and then ends or goes on with `*`, `.*` or a space. Any other pattern under which Git ignores `.env` fails: `*.env`, `**/.env`, `**.env`, `/.env`, `*`, `.*`, `?env`, a character class such as `.en[v]`, or an escaped dot.
+  - `CRXO-016`: a route whose signature check is in a module it imports, and a file that only sends or manages outbound webhooks.
+  - `CRXO-018`: an `http://` URL that is not a dependency, such as an editor setting default or the `homepage` or `repository` of a `package.json`. A `pdm.lock` is not counted as a lockfile.
+  - `CRXO-023`: an AI tool's database query filtered by the agent ID from the tool context.
+  - `CRXO-026`: a skill kept as test input under `tests/fixtures`; text that warns against `curl ... | sh`, against piping decoded base64 into a shell, or against posting `.env`; downloaded data piped into a local script or into an interpreter's own inline code; a single zero-width space in CJK text.
+- A blocker check can pass where it should fail:
+  - `CRXO-004`: a share feature that posts a conversation to a public conversation-sharing service.
+  - `CRXO-011`: `.env*.local` or `.env.*` alone (with or without `!.env.example`); a `.env` line with leading spaces, a trailing comment or a trailing tab; and a `.env` line followed by `!.env`. Git still tracks `.env` under each.
+  - `CRXO-016`: a word from its list, such as `Webhook`, anywhere in a webhook route file, comments included. A pass does not show that a signature is checked before the payload is used.
+  - `CRXO-026`: `curl ... | sudo sh`, `| /usr/bin/env bash`, `bash -c "$(curl ...)"`, `bash <(curl ...)`, and `Invoke-RestMethod` or `Invoke-WebRequest` piped into `Invoke-Expression` (`irm ... | iex`); and an instruction hidden in variation selector characters.
+- `CRXO-011` reads `.env` only. Suffixed files such as `.env.local` and `.env.production` are not checked, which this release does not change.
+- The AI-BOM misses an SDK declared only in a dependency array written on one line in `pyproject.toml`, and it lists a name from a many-line `keywords` list as a dependency. It does not list `llama-index-core` or `google-generativeai`, it knows the Vercel AI SDK Bedrock and Vertex providers under names npm does not publish (`@ai-sdk/bedrock`, `@ai-sdk/vertex`), and it shows the Python `mcp` package as an Anthropic SDK.
+- Some inputs still stop the audit with no report, as in 0.4.3, because a value passes a size limit of the report: about 19 or more `package.json` files that `CRXO-018` flags, or about 35 listed AI SDKs (a sentence over 600 characters); an MCP server name longer than about 115 characters; more than 100 MCP servers; more than 40 env names on one MCP server; a listed SDK whose version text is over 80 characters; and an MCP config at a path over 240 characters. A `package.json` that holds `null` stops it too.
+
+## 0.4.3 (2026-12-09)
 
 - `CRXO-002` flags an undated model name only where its provider publishes a dated snapshot that the name points to. `gpt-4o-mini`, `gpt-4.1`, `o3`, `claude-haiku-4-5` and the other aliases OpenAI and Anthropic list now fail the check, as `-latest` names already did. Full IDs without a date, such as `claude-sonnet-4-6` and `claude-opus-5-5`, still pass. A repo that calls one of these aliases gets a `CRXO-002` warning it did not get on 0.4.2.
 - `CRXO-002` flags every Claude model Anthropic lists as retired, from Claude 1 to Claude Sonnet 4.5, including `claude-sonnet-4-20250514`. Requests to a retired model fail. Claude 1 and Claude 2 IDs are now detected. A deprecated model that still serves, such as `claude-opus-4-5-20251101`, still passes.

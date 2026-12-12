@@ -20,33 +20,46 @@ export interface InstallSkillResult {
   skippedFiles: string[];
 }
 
-export const CANONICAL_CRXO_SKILL_BODY = `# CRXO AI Procurement & Trust Skill (/crxo)
+/**
+ * The @crxo/cli release every command in the skill runs. A release moves it with
+ * packages/cli/package.json, and SKILL.md with it; the skill tests fail until all agree.
+ */
+export const CRXO_CLI_VERSION = '0.4.4';
 
-Use this skill whenever the user invokes /crxo audit, /crxo init, adds an LLM SDK or MCP server, updates webhook or database security controls, or prepares a repository for an enterprise buyer security review.
+const CLI = `npx @crxo/cli@${CRXO_CLI_VERSION}`;
 
-## Hard Privacy & Evidence Rules
-1. Never upload raw source code, .env secrets, or git diffs to external servers.
-2. Run deterministic local verification via \`npx @crxo/cli audit\` first. Only run \`npx @crxo/cli preview\` when the user explicitly requests a 48-hour hosted AI Trust Passport preview containing strictly the sanitized CycloneDX 1.7 manifest.
-3. Never fabricate SOC 2 Type II dates, penetration test reports, or ZDR agreements absent from code or \`crxo.config.json\`.
+/** Frontmatter description. No ": " in it, so it stays a plain YAML scalar. */
+export const CRXO_SKILL_DESCRIPTION =
+  "Run CRXO's 26 deterministic AI security checks on this repository (models, data retention, MCP servers, agent tools, secrets, webhooks) without uploading source code, then fix what fails. Use for /crxo audit, /crxo init, an AI Trust Score, or before a buyer's security review.";
 
-## /crxo audit Workflow
-1. Execute \`npx @crxo/cli audit --json\` in the repository root.
-2. Review findings for CRXO-001 through CRXO-020.
-3. Remediate all \`blocker\` findings immediately:
-   - CRXO-004: Commercial API endpoints only (no consumer proxies or prompt dumps).
-   - CRXO-007: Pin exact semver versions on every npx/uvx MCP server (CVE-2026-47751).
-   - CRXO-008: Remove allowedTools: ["*"], autoApprove, and unreviewed pre-trust shell hooks (CVE-2025-59536).
-   - CRXO-009: Remove literal API keys or Bearer tokens from MCP/agent configs (CVE-2026-21852).
-   - CRXO-011: Ensure .gitignore excludes .env and .env.*.
-   - CRXO-016: Verify HMAC/cryptographic signatures on inbound webhooks (AICM I&S-02).
-   - CRXO-018: Commit a deterministic lockfile with HTTPS-only dependencies.
-4. Re-run \`npx @crxo/cli audit\` until exit code is 0 and AI-TRUST.md + .crxo/ai-trust.json are updated.
+export const CANONICAL_CRXO_SKILL_BODY = `# CRXO (/crxo)
 
-## /crxo init Workflow
-1. Run \`npx @crxo/cli init --ci --json\` to create \`.agentignore\`, starter \`crxo.config.json\`, and \`.github/workflows/crxo-ai-trust.yml\` (GitHub Actions SARIF 2.1.0 + drift verification) in one non-interactive step.
-2. Run \`npx @crxo/cli audit --json\` and summarize the AI Trust Score, blockers, and detected subprocessors.
-3. For PR security fixes, export \`npx @crxo/cli audit --sarif-out .crxo/crxo.sarif\` to interoperate with Claude Security or GitHub Code Scanning.
+Use this skill when the user runs /crxo audit or /crxo init, asks for an AI Trust Score, adds an LLM SDK, model, MCP server, agent tool or webhook, or prepares a repository for a buyer's security review.
+
+## Rules
+1. Run everything locally. Do not upload source code, \`.env\` values, secrets or Git diffs.
+2. Run \`${CLI} preview\` only when the user asks for a score link. It returns an unlisted link that lasts 48 hours and sends the sanitized manifest (what \`.crxo/ai-trust.json\` holds), never source code.
+3. Do not invent SOC 2 dates, penetration test reports or zero-data-retention agreements that are not in the code or \`crxo.config.json\`.
+
+## /crxo audit
+1. Run \`${CLI} audit --json\` in the repository root. It runs 26 deterministic checks (CRXO-001 to CRXO-026) in 16 seconds, download included, with no login and no LLM tokens. Exit code 0 means no blocker; 1 means at least one.
+2. Fix \`blocker\` findings first. Each finding names the file and what to change.
+3. Run \`${CLI} audit\` again until it exits 0. It refreshes \`AI-TRUST.md\` and \`.crxo/ai-trust.json\`.
+
+## /crxo init
+1. Run \`${CLI} init --ci --json\`. It writes \`.agentignore\`, a starter \`crxo.config.json\` and a GitHub Actions workflow.
+2. Run \`${CLI} audit --json\` and summarize the AI Trust Score, the blockers and the AI providers found.
+
+## Also
+- SARIF 2.1.0 for GitHub Code Scanning or Claude Security: \`${CLI} audit --sarif-out .crxo/crxo.sarif\`
+- Fail CI when a model, subprocessor or MCP server changes: \`${CLI} diff --fail-on-drift\`
+- The 26 checks and the docs: https://crxo.com/cli
 `;
+
+/** The published SKILL.md: packages/skill/SKILL.md, the public repo's skill and the Claude plugin's. */
+export function renderSkillMarkdown(): string {
+  return `---\nname: crxo\ndescription: ${CRXO_SKILL_DESCRIPTION}\n---\n\n${CANONICAL_CRXO_SKILL_BODY}`;
+}
 
 export const DEFAULT_AGENTIGNORE_TEMPLATE = `# CRXO Agent Context Isolation (.agentignore)
 .env
@@ -71,25 +84,19 @@ function renderProviderSkillFile(target: SupportedAgentTarget): {
 } {
   switch (target) {
     case 'antigravity':
-      return {
-        relativePath: '.agents/skills/crxo/SKILL.md',
-        content: `---\nname: crxo\ndescription: Run deterministic CRXO AI procurement checks (CRXO-001..CRXO-020), generate CycloneDX 1.7 ai-trust.json manifests, and enforce MCP/ZDR guardrails.\n---\n\n${CANONICAL_CRXO_SKILL_BODY}`,
-      };
+      return { relativePath: '.agents/skills/crxo/SKILL.md', content: renderSkillMarkdown() };
     case 'claude':
-      return {
-        relativePath: '.claude/skills/crxo/SKILL.md',
-        content: `---\nname: crxo\ndescription: Run deterministic CRXO AI procurement checks (CRXO-001..CRXO-020), generate CycloneDX 1.7 ai-trust.json manifests, and enforce MCP/ZDR guardrails.\n---\n\n${CANONICAL_CRXO_SKILL_BODY}`,
-      };
+      return { relativePath: '.claude/skills/crxo/SKILL.md', content: renderSkillMarkdown() };
     case 'cursor':
       return {
         relativePath: '.cursor/rules/crxo.mdc',
-        content: `---\ndescription: CRXO AI procurement verification, MCP security pinning, and CycloneDX 1.7 AI-BOM guardrails.\nglobs: "**/*"\nalwaysApply: false\n---\n\n${CANONICAL_CRXO_SKILL_BODY}`,
+        content: `---\ndescription: ${CRXO_SKILL_DESCRIPTION}\nglobs: "**/*"\nalwaysApply: false\n---\n\n${CANONICAL_CRXO_SKILL_BODY}`,
       };
     case 'codex':
-      return {
-        relativePath: '.codex/skills/crxo/SKILL.md',
-        content: `---\nname: crxo\ndescription: Run deterministic CRXO AI procurement checks (CRXO-001..CRXO-020), generate CycloneDX 1.7 ai-trust.json manifests, and enforce MCP/ZDR guardrails.\n---\n\n${CANONICAL_CRXO_SKILL_BODY}`,
-      };
+      // Codex reads repository skills from .agents/skills, the folder Antigravity uses
+      // (OpenAI, "Build skills": "For repositories, Codex scans .agents/skills in every
+      // directory from your current working directory up to the repository root.").
+      return { relativePath: '.agents/skills/crxo/SKILL.md', content: renderSkillMarkdown() };
   }
 }
 
@@ -152,6 +159,8 @@ export function installCrxoSkills(options: InstallSkillOptions): InstallSkillRes
 
   for (const target of targetsToInstall) {
     const rendered = renderProviderSkillFile(target);
+    // Antigravity and Codex share .agents/skills/crxo/SKILL.md: write it once.
+    if (writtenFiles.includes(rendered.relativePath)) continue;
     const fullPath = path.join(options.cwd, rendered.relativePath);
     fs.mkdirSync(path.dirname(fullPath), { recursive: true });
     fs.writeFileSync(fullPath, rendered.content, 'utf8');

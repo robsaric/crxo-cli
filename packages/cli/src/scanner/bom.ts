@@ -15,7 +15,7 @@ import type {
   SnykAgentScanSummary,
 } from './types';
 
-export const CLI_VERSION = '0.4.3';
+export const CLI_VERSION = '0.4.4';
 
 export function buildAiTrustManifest(
   ctx: ScannedRepoContext,
@@ -290,7 +290,7 @@ export function renderAiTrustMarkdown(
   lines.push(
     '',
     '---',
-    'Generated locally by `@crxo/cli` (zero source code uploaded). Publish a live 48-hour AI Trust Passport and test a 15-row buyer security questionnaire at `https://crxo.com` via `npx @crxo/cli preview`.',
+    'Generated locally by `@crxo/cli` (zero source code uploaded). Get an unlisted 48-hour score link on `https://crxo.com` with `npx @crxo/cli preview`. It sends the sanitized manifest, never source code.',
     '',
   );
 
