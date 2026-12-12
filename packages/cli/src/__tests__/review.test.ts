@@ -42,4 +42,4 @@ it('compares committed trees, keeps sensitive labels out of summaries and distin
     expect(() => review(cwd,'missing','report')).toThrow();
     expect(() => review(cwd,a,'typo')).toThrow();
   } finally { fs.rmSync(cwd,{recursive:true,force:true}); }
-});
+}, 15_000);

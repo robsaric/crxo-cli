@@ -258,7 +258,8 @@ export async function POST(req: Request) {
     expect(fs.existsSync(path.join(repo, '.agents/skills/crxo/SKILL.md'))).toBe(true);
     expect(fs.existsSync(path.join(repo, '.claude/skills/crxo/SKILL.md'))).toBe(true);
     expect(fs.existsSync(path.join(repo, '.cursor/rules/crxo.mdc'))).toBe(true);
-    expect(fs.existsSync(path.join(repo, '.codex/skills/crxo/SKILL.md'))).toBe(true);
+    // Codex reads skills from .agents/skills (OpenAI's Build skills page); the skill build stopped writing .codex/skills.
+    expect(fs.existsSync(path.join(repo, '.codex/skills/crxo/SKILL.md'))).toBe(false);
     expect(fs.existsSync(path.join(repo, '.agentignore'))).toBe(true);
   });
 

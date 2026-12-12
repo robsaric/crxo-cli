@@ -1,7 +1,7 @@
 {
   "name": "@crxo/skill",
   "version": "0.1.0",
-  "license": "Apache-2.0",
+  "license": "MIT",
   "description": "CRXO multi-agent procurement and AI-BOM verification skill for Google Antigravity, Claude Code, Cursor, and OpenAI Codex CLI.",
   "homepage": "https://crxo.com",
   "repository": {

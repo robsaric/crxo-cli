@@ -137,6 +137,68 @@ export function slugifyProject(name: string): string {
   return normalized.length >= 2 ? normalized : 'ai-project';
 }
 
+/**
+ * crxo.config.json as the scanner reads it. A field of the wrong type is dropped, so a
+ * hand-edited config cannot stop the audit (a number as projectSlug used to end it with
+ * "toLowerCase is not a function"). Fields of the documented type are kept as they are.
+ */
+export function readCrxoConfig(raw: unknown): CrxoProjectConfig | undefined {
+  const obj = (v: unknown): Record<string, unknown> | undefined =>
+    v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined;
+  const c = obj(raw);
+  if (!c) return undefined;
+  const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
+  const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+  const bool = (v: unknown): boolean | undefined => (typeof v === 'boolean' ? v : undefined);
+  const defined = <T extends object>(o: T): T | undefined => {
+    for (const k of Object.keys(o) as Array<keyof T>) if (o[k] === undefined) delete o[k];
+    return Object.keys(o).length > 0 ? o : undefined;
+  };
+  const config: CrxoProjectConfig = { organizationName: str(c.organizationName), projectSlug: str(c.projectSlug) };
+  const residency = obj(c.dataResidency);
+  if (residency) config.dataResidency = defined({ primaryRegion: str(residency.primaryRegion), aiInferenceRegion: str(residency.aiInferenceRegion) });
+  const policies = obj(c.llmPolicies);
+  if (policies) {
+    config.llmPolicies = defined({
+      zeroDataRetention: bool(policies.zeroDataRetention),
+      trainingOptOut: bool(policies.trainingOptOut),
+      commercialApiOnly: bool(policies.commercialApiOnly),
+      promptLoggingRedacted: bool(policies.promptLoggingRedacted),
+    });
+  }
+  const disposal = obj(c.dataDisposal);
+  if (disposal) {
+    config.dataDisposal = defined({
+      ephemeralPreviewTtlHours: num(disposal.ephemeralPreviewTtlHours),
+      customerDeletionSlaDays: num(disposal.customerDeletionSlaDays),
+      cascadeDeleteEnabled: bool(disposal.cascadeDeleteEnabled),
+    });
+  }
+  if (Array.isArray(c.subprocessorDisclosures)) {
+    config.subprocessorDisclosures = c.subprocessorDisclosures.flatMap((entry) => {
+      const d = obj(entry);
+      const name = str(d?.name);
+      if (!d || !name) return [];
+      const category = str(d.category) as NonNullable<CrxoProjectConfig['subprocessorDisclosures']>[number]['category'];
+      return [defined({ name, category, declaredRegion: str(d.declaredRegion), zeroDataRetentionVerified: bool(d.zeroDataRetentionVerified), trainingOptOutVerified: bool(d.trainingOptOutVerified) })!];
+    });
+  }
+  if (Array.isArray(c.mcpAllowlist)) config.mcpAllowlist = c.mcpAllowlist.filter((e): e is string => typeof e === 'string');
+  const killSwitch = obj(c.agentKillSwitch);
+  const flagOrEnv = str(killSwitch?.flagOrEnv);
+  if (killSwitch && flagOrEnv) config.agentKillSwitch = defined({ flagOrEnv, playbookPath: str(killSwitch.playbookPath) });
+  const governance = obj(c.governance2027);
+  if (governance) {
+    const rows: NonNullable<CrxoProjectConfig['governance2027']> = {};
+    for (const [id, value] of Object.entries(governance)) {
+      const row = obj(value);
+      if (row && (row.score === 0 || row.score === 1 || row.score === 2)) rows[id] = { score: row.score, evidenceNote: str(row.evidenceNote) ?? '' };
+    }
+    config.governance2027 = rows;
+  }
+  return defined(config) ?? {};
+}
+
 export function collectRepoContext(rootDir: string, snapshot?: { commit: string; tree: string }): ScannedRepoContext {
   if (snapshot) return collect(rootDir, snapshot, false);
   try {
@@ -227,7 +289,7 @@ function collect(
     if (relPath === 'crxo.config.json') {
       onText(content => {
         try {
-          crxoConfig = JSON.parse(content) as CrxoProjectConfig;
+          crxoConfig = readCrxoConfig(JSON.parse(content));
         } catch {
           // Malformed config handled gracefully
         }

@@ -1,14 +1,8 @@
 # @crxo/skill
 
-Multi-agent `/crxo` procurement and MCP guardrail skill installer for Google Antigravity, Claude Code, Cursor, and OpenAI Codex CLI.
-
-Install in any repository via:
-
-```bash
-npx @crxo/cli install
-```
+The `/crxo` skill for Claude Code, Codex, Google Antigravity and Cursor. `npx @crxo/cli install` writes it to `.claude/skills/crxo/`, `.agents/skills/crxo/` (Codex and Antigravity) and `.cursor/rules/crxo.mdc`.
 
 Documentation: https://crxo.com/cli
 
 ## License
-Apache-2.0
+MIT

@@ -1,0 +1,15 @@
+{
+  "name": "crxo",
+  "displayName": "CRXO",
+  "version": "0.4.4",
+  "description": "Run CRXO's 26 deterministic AI security checks on your repository with npx @crxo/cli@0.4.4, then fix what fails. Source code never leaves your machine.",
+  "author": {
+    "name": "Togetheren Inc. d/b/a CRXO",
+    "url": "https://crxo.com"
+  },
+  "homepage": "https://crxo.com/cli",
+  "repository": "https://github.com/robsaric/crxo-cli",
+  "license": "MIT",
+  "keywords": ["security", "ai-bom", "mcp", "cyclonedx", "sarif"],
+  "privacyPolicyUrl": "https://crxo.com/privacy"
+}

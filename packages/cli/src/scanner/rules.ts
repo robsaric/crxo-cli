@@ -705,12 +705,16 @@ export function runAllCrxoRules(ctx: ScannedRepoContext): RuleExecutionOutput {
     } catch {
       continue;
     }
+    // A config holding null, a number or a list names no server; it used to stop the audit.
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) continue;
 
     const serversObj = (parsed.mcpServers ??
       parsed.servers ??
       parsed.context_servers) as Record<string, unknown> | undefined;
     if (serversObj && typeof serversObj === 'object') {
-      for (const [serverName, rawDef] of Object.entries(serversObj)) {
+      for (const [rawName, rawDef] of Object.entries(serversObj)) {
+        // A server under an empty key is still read; the report needs a name for it.
+        const serverName = rawName === '' ? '(unnamed)' : rawName;
         if (!rawDef || typeof rawDef !== 'object') continue;
         const def = rawDef as Record<string, unknown>;
         const nestedCmd =

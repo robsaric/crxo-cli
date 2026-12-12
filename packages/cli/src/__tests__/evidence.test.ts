@@ -103,3 +103,14 @@ describe('scope and policy evidence', () => {
     expect(unchanged.summary).not.toContain('All buyer claims remain current');
   });
 });
+
+describe('the AI-TRUST.md footer', () => {
+  // Decided 2026-12-09: the free 15-row buyer questionnaire is no longer offered.
+  it('says what preview returns and offers no buyer questionnaire', () => {
+    const md = renderAiTrustMarkdown(runDeterministicAudit({ cwd: fixture() }).manifest);
+    const footer = md.trimEnd().split('\n').at(-1)!;
+    expect(footer).toContain('`npx @crxo/cli preview`');
+    expect(footer).toContain('unlisted 48-hour score link');
+    expect(footer).not.toMatch(/15-row|questionnaire/i);
+  });
+});
