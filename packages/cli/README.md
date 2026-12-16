@@ -2,7 +2,9 @@
 
 [![CRXO AI Trust Score (live badge on crxo.com)](https://crxo.com/trust/crxo/badge.svg)](https://crxo.com/trust/crxo)
 
-**Score your AI codebase in 16 seconds.** One command, 26 deterministic checks, zero source code uploaded. Enterprise buyers ask which models, data-retention flags, and agent tools your product ships, and static SOC 2 spreadsheets go stale on the next pull request. CRXO scans your repo locally and turns each Git commit into verifiable buyer proof (`AI-TRUST.md`, a CycloneDX 1.7 AI-BOM, and an optional hosted report).
+**Is your AI code secure? Find out in one command.**
+
+Your coding agent wired in models, keys, prompts and MCP servers. CRXO runs 26 deterministic checks on your machine in seconds, gives you a score and what to fix first, and can check every pull request after that.
 
 `MIT` | `Node >=20` | `TypeScript, JavaScript, Python, Rust` | `Zero upload` | `Zero LLM tokens`
 
@@ -23,6 +25,8 @@ Full report: AI-TRUST.md | All findings: npx @crxo/cli audit
 [p] Get your score link  [c] Check every pull request  Enter to finish
 ```
 
+**Next:** check every pull request with `npx @crxo/cli init --ci --advisory`, or let your coding agent run it with `npx @crxo/cli install`.
+
 > **Package name:** Keep the `@` (`@crxo/cli`). The npm package named `crxo` is not ours.
 > Writes `AI-TRUST.md` and `.crxo/ai-trust.json` (`audit --no-write` inspects without writing). Repos with no detected AI SDK, model, or MCP server print `Score unavailable`.
 
@@ -34,7 +38,7 @@ Full report: AI-TRUST.md | All findings: npx @crxo/cli audit
 | **Agents & MCP** (`006..010`, `022`, `024..026`) | `.mcp.json` inventory, pinned `npx`/`uvx` versions, wildcard tool approvals, config secrets, `.agentignore`, telemetry, kill switch, skill files |
 | **App guardrails** (`011`, `015..019`, `021`, `023`) | `.gitignore` `.env*`, SQL RLS, webhook signatures, AI route rate limits, tool-call tenant authz, unsafe LLM output sinks, lockfiles, `security.txt` |
 
-**CRXO beside your scanners:** Snyk, CodeQL, and Claude Security find vulnerabilities for engineers. CRXO turns each commit into procurement proof for buyers. Ingest scanner counts with `--with-sarif <file>`, `--with-snyk <agent-scan.json>`, or `--with-promptfoo <file>`, and send CRXO findings back with `--sarif-out <file>`.
+**CRXO beside your scanners:** Keep Snyk, CodeQL and Claude Security for classic bugs. CRXO checks the AI setup: models, keys, prompts and MCP tools. Ingest scanner counts with `--with-sarif <file>`, `--with-snyk <agent-scan.json>`, or `--with-promptfoo <file>`, and send CRXO findings back with `--sarif-out <file>`.
 
 ## Share your score
 
@@ -42,7 +46,7 @@ Full report: AI-TRUST.md | All findings: npx @crxo/cli audit
 npx @crxo/cli preview
 ```
 
-Uploads only the sanitized CycloneDX 1.7 manifest (never source code), saves a private claim file in `~/.crxo/claims`, and opens an unlisted 48-hour score link (pass `--no-open` to skip the browser; exits `1` if no AI is detected). Want a permanent buyer report and live README badge? Publish at `crxo.com/trust/<you>` for $6/mo per repo, plus tax ([example report](https://crxo.com/trust/caretrics)).
+Uploads only the sanitized CycloneDX 1.7 manifest (never source code), saves a private claim file in `~/.crxo/claims`, and opens an unlisted 48-hour score link (pass `--no-open` to skip the browser; exits `1` if no AI is detected). When a customer or investor asks "is it secure?", send one link. Want it permanent? The AI Trust Badge gives you a live report and README badge. Publish at `crxo.com/trust/<you>` ([example report](https://crxo.com/trust/caretrics)).
 
 ## Check every pull request
 
@@ -50,7 +54,7 @@ Uploads only the sanitized CycloneDX 1.7 manifest (never source code), saves a p
 npx @crxo/cli init --ci --advisory
 ```
 
-Adds three files (`.github/workflows/crxo-review.yml`, `.agentignore`, `crxo.config.json`) without overwriting existing ones. On each pull request it posts what changed in your AI setup and which buyer answers to revisit in the **GitHub Actions job summary**. It never blocks a merge (`gate: report`), uploads nothing, and needs no secret. To enforce in CI with SARIF upload, run `npx @crxo/cli init --ci`.
+Adds three files (`.github/workflows/crxo-review.yml`, `.agentignore`, `crxo.config.json`) without overwriting existing ones. On each pull request it posts what changed in your AI setup in the **GitHub Actions job summary**. It never blocks a merge (`gate: report`), uploads nothing, and needs no secret. To enforce in CI with SARIF upload, run `npx @crxo/cli init --ci`.
 
 <details><summary>Paste into an existing workflow & gate modes</summary>
 
